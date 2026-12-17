@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import 'home_screen.dart';
 import '../history/history_screen.dart';
-import '../wallet/wallet_screen.dart';
-import '../profile/profile_screen.dart';
+import '../../widgets/motion/pill_nav_bar.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -21,8 +20,6 @@ class _HomeShellState extends State<HomeShell> {
     final screens = [
       const HomeScreen(),
       HistoryScreen(isActive: _index == 1),
-      const WalletScreen(),
-      const ProfileScreen(),
     ];
     return Scaffold(
       body: IndexedStack(index: _index, children: screens),
@@ -37,18 +34,12 @@ class _HomeShellState extends State<HomeShell> {
                 BoxShadow(color: AppColors.skyBlue.withValues(alpha: 0.12), blurRadius: 20, offset: const Offset(0, -6)),
               ],
             ),
-            child: BottomNavigationBar(
+            child: PillNavBar(
               currentIndex: _index,
               onTap: (i) => setState(() => _index = i),
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              selectedItemColor: AppColors.deepAzure,
-              unselectedItemColor: AppColors.textMuted,
               items: const [
-                BottomNavigationBarItem(icon: Icon(Icons.map_outlined), activeIcon: Icon(Icons.map_rounded), label: 'Explore'),
-                BottomNavigationBarItem(icon: Icon(Icons.history_outlined), activeIcon: Icon(Icons.history_rounded), label: 'History'),
-                BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet_outlined), activeIcon: Icon(Icons.account_balance_wallet_rounded), label: 'Wallet'),
-                BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), activeIcon: Icon(Icons.person_rounded), label: 'Profile'),
+                PillNavItem(Icons.map_outlined, Icons.map_rounded, 'Explore'),
+                PillNavItem(Icons.history_outlined, Icons.history_rounded, 'History'),
               ],
             ),
           ),

@@ -1,11 +1,16 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../theme/app_theme.dart';
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../widgets/aero/aero_background.dart';
 import '../../widgets/aero/glass_panel.dart';
+import '../../widgets/reload_on_reconnect.dart';
+import '../../widgets/motion/skeleton.dart';
 
 class HistoryScreen extends StatefulWidget {
   final bool isActive;
@@ -15,14 +20,19 @@ class HistoryScreen extends StatefulWidget {
   State<HistoryScreen> createState() => _HistoryScreenState();
 }
 
-class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProviderStateMixin {
+class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProviderStateMixin, ReloadOnReconnect {
+  @override
+  void onReconnect() => _load();
+
   final _api = ApiService();
   late TabController _tabController;
 
   List<ChargingSession> _sessions = [];
   List<Booking> _bookings = [];
   bool _loading = true;
-  bool _hasError = false;
+  String? _sessionsError;
+  String? _bookingsError;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -39,22 +49,54 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     }
   }
 
+  /// The two lists load separately, so a problem with one still shows the other.
   Future<void> _load() async {
+    setState(() => _loading = true);
+    Future<String?> attempt(Future<void> Function() load) async {
+      try {
+        await load();
+        return null;
+      } catch (e) {
+        debugPrint('History: $e');
+        return '$e';
+      }
+    }
+
+    final errors = await Future.wait([
+      attempt(() async {
+        final raw = await _api.getSessionHistory();
+        _sessions = raw.map((s) => ChargingSession.fromJson(s)).toList();
+      }),
+      attempt(() async {
+        final raw = await _api.getBookings();
+        _bookings = raw.map((b) => Booking.fromJson(b)).toList();
+      }),
+    ]);
+    if (!mounted) return;
     setState(() {
-      _loading = true;
-      _hasError = false;
+      _sessionsError = errors[0];
+      _bookingsError = errors[1];
+      _loading = false;
     });
+  }
+
+  Future<void> _export() async {
+    setState(() => _exporting = true);
     try {
-      final sessions = await _api.getSessionHistory();
-      final bookings = await _api.getBookings();
-      setState(() {
-        _sessions = sessions.map((s) => ChargingSession.fromJson(s)).toList();
-        _bookings = bookings.map((b) => Booking.fromJson(b)).toList();
-      });
-    } catch (_) {
-      if (mounted) setState(() => _hasError = true);
+      final bytes = await _api.exportHistory();
+      final dir = await getTemporaryDirectory();
+      final filename = 'ecocharge-history-${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
+      final file = File('${dir.path}/$filename');
+      await file.writeAsBytes(bytes);
+      await Share.shareXFiles([XFile(file.path)], subject: 'EcoCharge payment & charging history');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e is OfflineException ? e.message : "Couldn't export history. Please try again.")),
+        );
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -63,6 +105,19 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
     return Scaffold(
       appBar: AppBar(
         title: const Text('History'),
+        actions: [
+          IconButton(
+            icon: _exporting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.skyBlue),
+                  )
+                : const Icon(Icons.ios_share_rounded),
+            tooltip: 'Export history',
+            onPressed: _exporting ? null : _export,
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           labelColor: AppColors.deepAzure,
@@ -76,27 +131,38 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
         bubbleCount: 3,
         child: RefreshIndicator(
           onRefresh: _load,
-          child: _loading
-              ? const Center(child: CircularProgressIndicator(color: AppColors.skyBlue))
-              : _hasError
-                  ? _errorState()
-                  : TabBarView(
-                      controller: _tabController,
-                      children: [_sessionsList(), _bookingsList()],
-                    ),
+          child: SkeletonHandoff(
+            loading: _loading && _sessions.isEmpty && _bookings.isEmpty,
+            skeleton: const SkeletonList(),
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _sessionsError != null && _sessions.isEmpty
+                    ? _errorState('your charging sessions', _sessionsError!)
+                    : _sessionsList(),
+                _bookingsError != null && _bookings.isEmpty
+                    ? _errorState('your bookings', _bookingsError!)
+                    : _bookingsList(),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _errorState() {
+  Widget _errorState(String what, String detail) {
     return ListView(
       children: [
         const SizedBox(height: 80),
         const Icon(Icons.cloud_off_rounded, size: 48, color: AppColors.textMuted),
         const SizedBox(height: 12),
         Center(
-          child: Text("Couldn't load your history", style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+          child: Text("Couldn't load $what", style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 8, 32, 0),
+          child: Text(detail, textAlign: TextAlign.center, style: GoogleFonts.nunitoSans(color: AppColors.textMuted, fontSize: 12)),
         ),
         const SizedBox(height: 12),
         Center(

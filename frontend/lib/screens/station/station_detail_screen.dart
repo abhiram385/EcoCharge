@@ -14,6 +14,8 @@ import '../../widgets/aero/energy_orb_button.dart';
 import '../booking/booking_screen.dart';
 import '../vehicles/manage_vehicles_screen.dart';
 import '../session/active_session_screen.dart';
+import '../../widgets/reload_on_reconnect.dart';
+import '../../widgets/charge_target_picker.dart';
 
 class StationDetailScreen extends StatefulWidget {
   final String stationId;
@@ -23,7 +25,10 @@ class StationDetailScreen extends StatefulWidget {
   State<StationDetailScreen> createState() => _StationDetailScreenState();
 }
 
-class _StationDetailScreenState extends State<StationDetailScreen> {
+class _StationDetailScreenState extends State<StationDetailScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => context.read<StationProvider>().loadStationDetail(widget.stationId);
+
   @override
   void initState() {
     super.initState();
@@ -41,7 +46,9 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
       appBar: AppBar(title: const Text('Station details')),
       body: AeroBackground(
         bubbleCount: 3,
-        child: provider.isLoadingDetail || station == null
+        child: !provider.isLoadingDetail && station == null && provider.error != null
+            ? Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(provider.error!, textAlign: TextAlign.center)))
+            : provider.isLoadingDetail || station == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.skyBlue))
             : ListView(
                 padding: const EdgeInsets.all(20),
@@ -105,7 +112,14 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
 
   Future<void> _startChargingNow(BuildContext context, Station station, Connector connector) async {
     final api = ApiService();
-    final rawVehicles = await api.getVehicles();
+    final List<dynamic> rawVehicles;
+    try {
+      rawVehicles = await api.getVehicles();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      return;
+    }
     final vehicles = rawVehicles.map((v) => Vehicle.fromJson(v)).toList();
     final compatible = vehicles.where((v) => v.connectorType == connector.connectorType).toList();
 
@@ -165,12 +179,13 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
       (v) => v.isDefault,
       orElse: () => compatibleVehicles.first,
     );
-    int selectedPct = 100;
+    int selectedPct = defaultChargeTarget(selectedVehicle.batteryLevelPct);
     return showModalBottomSheet<({String vehicleId, int autoStopPct})>(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
+        builder: (ctx, setSheetState) => SingleChildScrollView(child: Container(
           padding: const EdgeInsets.all(24),
           decoration: const BoxDecoration(
             color: AppColors.chromeMist,
@@ -202,7 +217,10 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
                     return ChoiceChip(
                       label: Text(v.displayName),
                       selected: sel,
-                      onSelected: (_) => setSheetState(() => selectedVehicle = v),
+                      onSelected: (_) => setSheetState(() {
+                        selectedVehicle = v;
+                        selectedPct = defaultChargeTarget(v.batteryLevelPct);
+                      }),
                       selectedColor: AppColors.skyBlue,
                       labelStyle: GoogleFonts.nunitoSans(color: sel ? Colors.white : AppColors.deepAzure, fontWeight: FontWeight.w700),
                       backgroundColor: Colors.white,
@@ -213,7 +231,7 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
               Text('Auto Stop charging at',
                   style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.deepAzure)),
               const SizedBox(height: 4),
-              Text('Charging stops automatically once the battery reaches this level.',
+              Text('Battery is at ${selectedVehicle.batteryLevelPct}% now. Charging stops at the level you pick.',
                   style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600, fontSize: 12.5)),
               const SizedBox(height: 12),
               GlassPanel(
@@ -223,28 +241,26 @@ class _StationDetailScreenState extends State<StationDetailScreen> {
                   children: [
                     Text('$selectedPct%',
                         style: GoogleFonts.baloo2(fontSize: 32, fontWeight: FontWeight.w800, color: AppColors.skyBlue)),
-                    Slider(
-                      value: selectedPct.toDouble(),
-                      min: 10,
-                      max: 100,
-                      divisions: 9, // 10 steps of 10%: 10,20,...,100
-                      activeColor: AppColors.skyBlue,
-                      label: '$selectedPct%',
-                      onChanged: (v) => setSheetState(() => selectedPct = v.round()),
+                    ChargeTargetPicker(
+                      value: selectedPct,
+                      min: lowestChargeTarget(selectedVehicle.batteryLevelPct),
+                      onChanged: (v) => setSheetState(() => selectedPct = v),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
               EnergyOrbButton(
-                label: 'Start charging',
+                label: selectedVehicle.batteryLevelPct >= 100 ? 'Battery is already full' : 'Start charging',
                 icon: Icons.bolt_rounded,
                 width: double.infinity,
-                onPressed: () => Navigator.pop(ctx, (vehicleId: selectedVehicle.id, autoStopPct: selectedPct)),
+                onPressed: selectedVehicle.batteryLevelPct >= 100
+                    ? null
+                    : () => Navigator.pop(ctx, (vehicleId: selectedVehicle.id, autoStopPct: selectedPct)),
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

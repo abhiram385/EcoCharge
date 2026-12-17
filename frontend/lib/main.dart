@@ -7,7 +7,11 @@ import 'providers/station_provider.dart';
 import 'providers/session_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/swap_provider.dart';
+import 'care/care_store.dart';
 import 'screens/splash_screen.dart';
+import 'services/api_service.dart';
+import 'services/connectivity_service.dart';
+import 'widgets/offline_banner.dart';
 
 void main() {
   // Make build/runtime failures visible on screen instead of a blank freeze —
@@ -30,6 +34,8 @@ void main() {
       FlutterError.presentError(details);
       debugPrint('FlutterError: ${details.exceptionAsString()}');
     };
+    WidgetsFlutterBinding.ensureInitialized();
+    ConnectivityService.instance.start(ApiService.healthUrl);
     runApp(const EcoChargeApp());
   }, (error, stack) {
     debugPrint('Uncaught zone error: $error\n$stack');
@@ -48,11 +54,13 @@ class EcoChargeApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SessionProvider()),
         ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => SwapProvider()),
+        ChangeNotifierProvider(create: (_) => CareStore()),
       ],
       child: MaterialApp(
         title: 'EcoCharge',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        builder: (context, child) => OfflineBanner(child: child!),
         home: const SplashScreen(),
       ),
     );

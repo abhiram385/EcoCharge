@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 
 const BATTERY_CAPACITY_KWH = 40;
-const ALLOWED_AUTO_STOP_PCTS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 function randomStartBatteryPct() {
   return crypto.randomInt(15, 56); // 15–55 inclusive (upper bound is exclusive)
@@ -13,12 +12,11 @@ function computeBatteryPct(startBatteryPct, energyKwh, capacityKwh = BATTERY_CAP
 }
 
 function isValidAutoStopPct(value) {
-  return ALLOWED_AUTO_STOP_PCTS.includes(value);
+  return Number.isInteger(value) && value >= 1 && value <= 100;
 }
 
 module.exports = {
   BATTERY_CAPACITY_KWH,
-  ALLOWED_AUTO_STOP_PCTS,
   randomStartBatteryPct,
   computeBatteryPct,
   isValidAutoStopPct,

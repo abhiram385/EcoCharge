@@ -30,6 +30,11 @@ class StationProvider extends ChangeNotifier {
 
   Future<void> loadStationDetail(String id) async {
     isLoadingDetail = true;
+    error = null;
+    if (selectedStation?.id != id) {
+      selectedStation = null;
+      selectedStationConnectors = [];
+    }
     notifyListeners();
     try {
       final data = await _api.stationDetail(id);

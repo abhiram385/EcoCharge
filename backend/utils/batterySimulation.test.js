@@ -2,7 +2,6 @@ const {
   computeBatteryPct,
   randomStartBatteryPct,
   isValidAutoStopPct,
-  ALLOWED_AUTO_STOP_PCTS,
 } = require('./batterySimulation');
 
 describe('randomStartBatteryPct', () => {
@@ -45,15 +44,15 @@ describe('computeBatteryPct', () => {
 });
 
 describe('isValidAutoStopPct', () => {
-  it('accepts multiples of 10 from 10 to 100', () => {
-    for (const v of ALLOWED_AUTO_STOP_PCTS) {
+  it('accepts any whole percentage from 1 to 100', () => {
+    for (const v of [1, 10, 15, 74, 85, 100]) {
       expect(isValidAutoStopPct(v)).toBe(true);
     }
   });
 
-  it('rejects values not in the allowed set', () => {
-    expect(isValidAutoStopPct(15)).toBe(false);
-    expect(isValidAutoStopPct(0)).toBe(false);
-    expect(isValidAutoStopPct(105)).toBe(false);
+  it('rejects fractions, out of range values and non-numbers', () => {
+    for (const v of [0, 101, 72.5, -5, NaN, '80', null]) {
+      expect(isValidAutoStopPct(v)).toBe(false);
+    }
   });
 });

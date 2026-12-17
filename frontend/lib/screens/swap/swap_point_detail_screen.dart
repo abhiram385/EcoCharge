@@ -11,6 +11,7 @@ import '../../widgets/aero/aero_background.dart';
 import '../../widgets/aero/glass_panel.dart';
 import '../../widgets/aero/energy_orb_button.dart';
 import '../vehicles/manage_vehicles_screen.dart';
+import '../../widgets/reload_on_reconnect.dart';
 
 class SwapPointDetailScreen extends StatefulWidget {
   final String swapPointId;
@@ -20,7 +21,10 @@ class SwapPointDetailScreen extends StatefulWidget {
   State<SwapPointDetailScreen> createState() => _SwapPointDetailScreenState();
 }
 
-class _SwapPointDetailScreenState extends State<SwapPointDetailScreen> {
+class _SwapPointDetailScreenState extends State<SwapPointDetailScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => context.read<SwapProvider>().loadSwapPointDetail(widget.swapPointId);
+
   bool _swapping = false;
 
   @override
@@ -33,7 +37,14 @@ class _SwapPointDetailScreenState extends State<SwapPointDetailScreen> {
 
   Future<void> _swapNow(SwapPack pack) async {
     final api = ApiService();
-    final rawVehicles = await api.getVehicles();
+    final List<dynamic> rawVehicles;
+    try {
+      rawVehicles = await api.getVehicles();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      return;
+    }
     final vehicles = rawVehicles.map((v) => Vehicle.fromJson(v)).toList();
     final compatible = vehicles.where((v) => v.swapCapable && v.connectorType == pack.packType).toList();
 
@@ -125,7 +136,9 @@ class _SwapPointDetailScreenState extends State<SwapPointDetailScreen> {
       appBar: AppBar(title: const Text('Swap point')),
       body: AeroBackground(
         bubbleCount: 3,
-        child: provider.isLoadingDetail || point == null
+        child: !provider.isLoadingDetail && point == null && provider.error != null
+            ? Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(provider.error!, textAlign: TextAlign.center)))
+            : provider.isLoadingDetail || point == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.leafGreen))
             : ListView(
                 padding: const EdgeInsets.all(20),

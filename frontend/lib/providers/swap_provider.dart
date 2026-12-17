@@ -30,6 +30,11 @@ class SwapProvider extends ChangeNotifier {
 
   Future<void> loadSwapPointDetail(String id) async {
     isLoadingDetail = true;
+    error = null;
+    if (selectedPoint?.id != id) {
+      selectedPoint = null;
+      selectedPointPacks = [];
+    }
     notifyListeners();
     try {
       final data = await _api.swapPointDetail(id);

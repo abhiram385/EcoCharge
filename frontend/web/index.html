@@ -41,6 +41,22 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <!--
+    Google Maps. web/maps_key.js is not committed; create it with one line:
+      window.ECOCHARGE_MAPS_KEY = 'your key';
+    The key needs the "Maps JavaScript API" enabled in Google Cloud.
+  -->
+  <script src="maps_key.js"></script>
+  <script>
+    window.ecochargeMapsProblem = null;
+    window.gm_authFailure = function () {
+      window.ecochargeMapsProblem = 'Google rejected the map key.';
+    };
+    if (window.ECOCHARGE_MAPS_KEY) {
+      document.write('<script src="https://maps.googleapis.com/maps/api/js?key=' +
+          encodeURIComponent(window.ECOCHARGE_MAPS_KEY) + '"><\/script>');
+    }
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

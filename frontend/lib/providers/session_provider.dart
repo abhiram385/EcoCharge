@@ -56,6 +56,17 @@ class SessionProvider extends ChangeNotifier {
     }
   }
 
+  /// Forgets everything about the signed-in user's session.
+  void reset() {
+    stopPolling();
+    activeSession = null;
+    error = null;
+    autoStopMessage = null;
+    autoStopBlockedMessage = null;
+    _autoStopBlockedActive = false;
+    notifyListeners();
+  }
+
   void clearAutoStopMessage() {
     autoStopMessage = null;
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -12,6 +14,9 @@ import '../station/station_detail_screen.dart';
 import '../session/active_session_screen.dart';
 import '../../widgets/station_card.dart';
 import '../../widgets/aero/aero_background.dart';
+import '../../widgets/reload_on_reconnect.dart';
+import '../../models/models.dart';
+import '../../utils/maps_status.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,7 +25,10 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => _bootstrap();
+
   GoogleMapController? _mapController;
   LatLng _center = const LatLng(17.3850, 78.4867); // Default: Hyderabad
   bool _mapView = false;
@@ -53,6 +61,12 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// The map only reads its starting position once, so later fixes move it.
+  void _moveTo(LatLng position) {
+    _center = position;
+    _mapController?.animateCamera(CameraUpdate.newLatLng(position));
+  }
+
   Future<void> _loadLocationAndStations() async {
     // Show results immediately using the last-known (or default) position —
     // don't make the user wait on a fresh GPS fix, which can take several
@@ -61,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final lastKnown = await Geolocator.getLastKnownPosition();
       if (lastKnown != null) {
-        _center = LatLng(lastKnown.latitude, lastKnown.longitude);
+        _moveTo(LatLng(lastKnown.latitude, lastKnown.longitude));
       }
     } catch (_) {
       // Fall back to the default center silently.
@@ -82,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
         timeLimit: const Duration(seconds: 8),
       );
       if (!mounted) return;
-      _center = LatLng(pos.latitude, pos.longitude);
+      _moveTo(LatLng(pos.latitude, pos.longitude));
       context.read<StationProvider>().loadNearby(_center.latitude, _center.longitude);
     } catch (_) {
       // Precise fix unavailable; the last-known/default result already loaded above stands.
@@ -100,33 +114,53 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           IconButton(
             icon: Icon(_mapView ? Icons.list_rounded : Icons.map_rounded),
-            onPressed: () => setState(() => _mapView = !_mapView),
+            tooltip: _mapView ? 'Show list' : 'Show map',
+            onPressed: () => setState(() {
+              _mapView = !_mapView;
+              _mapController = null; // the old map is gone once toggled
+            }),
           ),
         ],
       ),
-      body: AeroBackground(
-        bubbleCount: 4,
-        child: RefreshIndicator(
-          onRefresh: _loadLocationAndStations,
-          child: Column(
-            children: [
-              if (session != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: _ActiveSessionBanner(
-                    stationName: session.stationName,
-                    energyKwh: session.energyKwh,
-                    cost: session.cost,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const ActiveSessionScreen()),
-                    ),
+      // The map sits outside the pull-to-refresh and the animated background:
+      // the first stole its drag gestures, the second repainted under it
+      // continuously.
+      body: _mapView
+          ? Column(
+              children: [
+                if (session != null) _sessionBanner(session),
+                Expanded(
+                  child: _MapGate(
+                    fallback: _buildList(stationProvider),
+                    map: _buildMap(stationProvider.stations),
                   ),
                 ),
-              Expanded(
-                child: _mapView ? _buildMap(stationProvider.stations) : _buildList(stationProvider),
+              ],
+            )
+          : AeroBackground(
+              bubbleCount: 4,
+              child: RefreshIndicator(
+                onRefresh: _loadLocationAndStations,
+                child: Column(
+                  children: [
+                    if (session != null) _sessionBanner(session),
+                    Expanded(child: _buildList(stationProvider)),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+    );
+  }
+
+  Widget _sessionBanner(ChargingSession session) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: _ActiveSessionBanner(
+        stationName: session.stationName,
+        energyKwh: session.energyKwh,
+        cost: session.cost,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ActiveSessionScreen()),
         ),
       ),
     );
@@ -136,8 +170,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return GoogleMap(
       initialCameraPosition: CameraPosition(target: _center, zoom: 13),
       onMapCreated: (c) => _mapController = c,
-      myLocationEnabled: true,
-      myLocationButtonEnabled: true,
+      myLocationEnabled: !kIsWeb,
+      myLocationButtonEnabled: !kIsWeb,
       markers: stations
           .map((s) => Marker(
                 markerId: MarkerId(s.id),
@@ -211,6 +245,58 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openDetail(String stationId) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => StationDetailScreen(stationId: stationId)),
+    );
+  }
+}
+
+/// Shows the map, or says why it can't and shows the list instead.
+class _MapGate extends StatefulWidget {
+  final Widget map;
+  final Widget fallback;
+  const _MapGate({required this.map, required this.fallback});
+
+  @override
+  State<_MapGate> createState() => _MapGateState();
+}
+
+class _MapGateState extends State<_MapGate> {
+  String? _problem = mapsProblem();
+  Timer? _watch;
+
+  @override
+  void initState() {
+    super.initState();
+    // Google only rejects a key after the map has been drawn, so keep checking
+    // for a few seconds.
+    var checks = 0;
+    _watch = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final problem = mapsProblem();
+      if (problem != _problem) setState(() => _problem = problem);
+      if (problem != null || ++checks >= 10) timer.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_problem == null) return widget.map;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            'The map is unavailable. $_problem Stations are listed below.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+          ),
+        ),
+        Expanded(child: widget.fallback),
+      ],
     );
   }
 }

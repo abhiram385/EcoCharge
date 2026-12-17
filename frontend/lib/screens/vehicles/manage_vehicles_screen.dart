@@ -6,6 +6,10 @@ import '../../services/api_service.dart';
 import '../../widgets/aero/aero_background.dart';
 import '../../widgets/aero/glass_panel.dart';
 import '../../widgets/add_vehicle_sheet.dart';
+import '../care/care_screen.dart';
+import '../../widgets/reload_on_reconnect.dart';
+import '../../widgets/motion/skeleton.dart';
+import '../../widgets/plate_field.dart';
 
 /// Full vehicle management: view every saved vehicle with its persisted
 /// battery level (kept in sync by charging sessions and battery swaps —
@@ -18,7 +22,10 @@ class ManageVehiclesScreen extends StatefulWidget {
   State<ManageVehiclesScreen> createState() => _ManageVehiclesScreenState();
 }
 
-class _ManageVehiclesScreenState extends State<ManageVehiclesScreen> {
+class _ManageVehiclesScreenState extends State<ManageVehiclesScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => _load();
+
   final _api = ApiService();
   List<Vehicle> _vehicles = [];
   bool _loading = true;
@@ -38,6 +45,17 @@ class _ManageVehiclesScreenState extends State<ManageVehiclesScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
+  /// Runs a change, says why if it failed, then reloads the list.
+  Future<void> _attempt(Future<Object?> Function() change) async {
+    try {
+      await change();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+    if (mounted) _load();
+  }
+
   Future<void> _addVehicleSheet() async {
     final added = await showModalBottomSheet<bool>(
       context: context,
@@ -49,26 +67,9 @@ class _ManageVehiclesScreenState extends State<ManageVehiclesScreen> {
   }
 
   Future<void> _editPlate(Vehicle v) async {
-    final ctrl = TextEditingController(text: v.regNumber ?? '');
-    final reg = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Number plate'),
-        content: TextField(
-          controller: ctrl,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(hintText: 'e.g. MP04 AB 1234'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Save')),
-        ],
-      ),
-    );
+    final reg = await showPlateDialog(context, title: 'Number plate', initial: v.regNumber ?? '');
     if (reg == null) return;
-    await _api.updateVehicle(v.id, regNumber: reg.isEmpty ? '' : reg);
-    _load();
+    await _attempt(() => _api.updateVehicle(v.id, regNumber: reg));
   }
 
   @override
@@ -82,9 +83,10 @@ class _ManageVehiclesScreenState extends State<ManageVehiclesScreen> {
       ),
       body: AeroBackground(
         bubbleCount: 3,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator(color: AppColors.skyBlue))
-            : _vehicles.isEmpty
+        child: SkeletonHandoff(
+          loading: _loading && _vehicles.isEmpty,
+          skeleton: const SkeletonList(itemHeight: 110),
+          child: _vehicles.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
@@ -110,14 +112,12 @@ class _ManageVehiclesScreenState extends State<ManageVehiclesScreen> {
                         child: _VehicleTile(
                           vehicle: v,
                           onEditPlate: () => _editPlate(v),
-                          onDelete: () async {
-                            await _api.deleteVehicle(v.id);
-                            _load();
-                          },
+                          onDelete: () => _attempt(() => _api.deleteVehicle(v.id)),
                         ),
                       );
                     },
                   ),
+        ),
       ),
     );
   }
@@ -211,7 +211,13 @@ class _VehicleTile extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation(_batteryColor),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CareScreen(vehicleId: vehicle.id))),
+            icon: const Icon(Icons.health_and_safety_rounded, size: 16),
+            label: const Text('Health & care'),
+          ),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(

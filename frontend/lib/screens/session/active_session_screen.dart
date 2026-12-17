@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +8,8 @@ import '../../providers/session_provider.dart';
 import '../../widgets/aero/glass_panel.dart';
 import '../../widgets/aero/energy_orb_button.dart';
 import '../home/home_shell.dart';
+import '../hub/landing_hub_screen.dart';
+import '../../widgets/charge_target_picker.dart';
 
 class ActiveSessionScreen extends StatefulWidget {
   const ActiveSessionScreen({super.key});
@@ -37,10 +40,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     if (provider.activeSession == null && provider.autoStopMessage != null) {
       final message = provider.autoStopMessage!;
       provider.clearAutoStopMessage();
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const HomeShell()),
-        (route) => false,
-      );
+      Navigator.of(context)
+        ..pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LandingHubScreen()), (route) => false)
+        ..push(MaterialPageRoute(builder: (_) => const HomeShell()));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       return;
     }
@@ -70,10 +72,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     final ok = await provider.stopCharging();
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const HomeShell()),
-        (route) => false,
-      );
+      Navigator.of(context)
+        ..pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LandingHubScreen()), (route) => false)
+        ..push(MaterialPageRoute(builder: (_) => const HomeShell()));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Charging session complete. Thanks for going green! 🌱')),
       );
@@ -232,14 +233,35 @@ class _AutoStopControl extends StatefulWidget {
 }
 
 class _AutoStopControlState extends State<_AutoStopControl> {
-  late int _selected = widget.session.autoStopPct ?? 100;
+  int? _pending; // picked here but not yet confirmed by the server
+  Timer? _debounce;
+  VoidCallback? _send;
+
+  int get _value => _pending ?? widget.session.autoStopPct ?? 100;
+
+  /// Waits for a short pause, so tapping + several times sends one change.
+  void _commit(int pct) {
+    final sessions = context.read<SessionProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    _send = () async {
+      _send = null;
+      final ok = await sessions.updateAutoStop(pct == 100 ? null : pct);
+      if (mounted && _pending == pct) setState(() => _pending = null);
+      if (!ok) {
+        messenger.showSnackBar(SnackBar(content: Text(sessions.error ?? 'Could not change Auto Stop')));
+      }
+    };
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), () => _send?.call());
+  }
 
   @override
-  void didUpdateWidget(covariant _AutoStopControl oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Keep in sync if another source (e.g. a fresh poll) changed the target.
-    final serverValue = widget.session.autoStopPct ?? 100;
-    if (serverValue != _selected) _selected = serverValue;
+  void dispose() {
+    _debounce?.cancel();
+    // Leaving the screen mustn't lose a change that hasn't been sent yet.
+    final send = _send;
+    if (send != null) scheduleMicrotask(send);
+    super.dispose();
   }
 
   @override
@@ -254,22 +276,15 @@ class _AutoStopControlState extends State<_AutoStopControl> {
             children: [
               const Icon(Icons.flag_circle_rounded, color: AppColors.skyBlue, size: 20),
               const SizedBox(width: 8),
-              Text('Auto Stop at $_selected%',
+              Text('Auto Stop at $_value%',
                   style: GoogleFonts.nunitoSans(fontWeight: FontWeight.w700, color: AppColors.deepAzure)),
             ],
           ),
-          Slider(
-            value: _selected.toDouble(),
-            min: 10,
-            max: 100,
-            divisions: 9,
-            activeColor: AppColors.skyBlue,
-            label: '$_selected%',
-            onChanged: (v) => setState(() => _selected = v.round()),
-            onChangeEnd: (v) {
-              final pct = v.round();
-              context.read<SessionProvider>().updateAutoStop(pct == 100 ? null : pct);
-            },
+          ChargeTargetPicker(
+            value: _value,
+            min: lowestChargeTarget(widget.session.batteryPct.floor()),
+            onChanged: (v) => setState(() => _pending = v),
+            onChangeEnd: _commit,
           ),
         ],
       ),

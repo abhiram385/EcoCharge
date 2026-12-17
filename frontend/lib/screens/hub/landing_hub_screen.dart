@@ -14,6 +14,13 @@ import '../vehicles/manage_vehicles_screen.dart';
 import '../wallet/wallet_screen.dart';
 import '../station/station_detail_screen.dart';
 import '../tracker/device_tracker_screen.dart';
+import '../care/care_screen.dart';
+import '../../care/care_store.dart';
+import '../../widgets/reload_on_reconnect.dart';
+import '../../services/logout.dart';
+import '../../widgets/motion/origin_menu.dart';
+import '../../widgets/motion/skeleton.dart';
+import '../history/history_screen.dart';
 
 /// The screen shown right after login: a real dashboard rather than a bare
 /// nav menu — balance, vehicles with their live battery level, a rough CO2
@@ -26,7 +33,10 @@ class LandingHubScreen extends StatefulWidget {
   State<LandingHubScreen> createState() => _LandingHubScreenState();
 }
 
-class _LandingHubScreenState extends State<LandingHubScreen> {
+class _LandingHubScreenState extends State<LandingHubScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => _load();
+
   final _api = ApiService();
   Map<String, dynamic>? _data;
   bool _loading = true;
@@ -40,6 +50,8 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
+    final userId = context.read<AuthProvider>().user?.id;
+    if (userId != null) context.read<CareStore>().load(userId);
     double? lat;
     double? lng;
     try {
@@ -81,6 +93,17 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
     if (mounted) setState(() => _settingDefaultId = null);
   }
 
+  void _onAccountAction(String action) {
+    if (action == 'logout') {
+      confirmAndLogout(context);
+      return;
+    }
+    final screen = action == 'vehicles' ? const ManageVehiclesScreen() : const HistoryScreen(isActive: true);
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen)).then((_) {
+      if (mounted) _load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().user;
@@ -89,6 +112,7 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
     final balance = (_data?['walletBalance'] as num?)?.toDouble() ?? 0;
     final impact = _data?['impact'] as Map<String, dynamic>?;
     final suggestedStation = _data?['suggestedStation'] as Map<String, dynamic>?;
+    final newAlerts = context.watch<CareStore>().unacknowledgedCount;
 
     return Scaffold(
       body: AeroBackground(
@@ -96,22 +120,48 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
         child: SafeArea(
           child: RefreshIndicator(
             onRefresh: _load,
-            child: _loading && _data == null
-                ? const Center(child: CircularProgressIndicator(color: AppColors.skyBlue))
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Hey $greetingName',
+                            style: GoogleFonts.baloo2(color: AppColors.deepAzure, fontSize: 26, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Here’s where things stand',
+                            style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontSize: 14, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OriginMenuButton<String>(
+                      icon: Icons.person_rounded,
+                      tooltip: 'Account',
+                      items: const [
+                        OriginMenuItem(value: 'vehicles', icon: Icons.directions_car_filled_rounded, label: 'My vehicles'),
+                        OriginMenuItem(value: 'history', icon: Icons.history_rounded, label: 'History'),
+                        OriginMenuItem(value: 'logout', icon: Icons.logout_rounded, label: 'Log out', destructive: true),
+                      ],
+                      onSelected: _onAccountAction,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                SkeletonHandoff(
+                  loading: _loading && _data == null,
+                  skeleton: const _HubSkeleton(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        'Hey $greetingName',
-                        style: GoogleFonts.baloo2(color: AppColors.deepAzure, fontSize: 26, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Here’s where things stand',
-                        style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 20),
-
                       // Balance
                       InkWell(
                         borderRadius: BorderRadius.circular(24),
@@ -131,7 +181,7 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
                                   children: [
                                     Text('Wallet balance', style: GoogleFonts.nunitoSans(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 12.5)),
                                     const SizedBox(height: 4),
-                                    Text('₹${balance.toStringAsFixed(2)}', style: GoogleFonts.baloo2(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+                                    Text(_data == null ? '—' : '₹${balance.toStringAsFixed(2)}', style: GoogleFonts.baloo2(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
                                   ],
                                 ),
                               ),
@@ -163,7 +213,7 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
                               const Icon(Icons.directions_car_filled_rounded, color: AppColors.textMuted),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text('No vehicles yet — add one to get started', style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+                                child: Text(_data == null ? 'Couldn’t load your vehicles. Pull down to retry.' : 'No vehicles yet — add one to get started', style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
                               ),
                               TextButton(
                                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ManageVehiclesScreen())).then((_) => _load()),
@@ -231,6 +281,49 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
                       ),
                       const SizedBox(height: 14),
 
+                      // Battery care
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const CareScreen()),
+                        ),
+                        child: GlassPanel(
+                          radius: 20,
+                          padding: const EdgeInsets.all(18),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(gradient: AppColors.orbGradientGreen, shape: BoxShape.circle),
+                                child: const Icon(Icons.health_and_safety_rounded, color: Colors.white, size: 22),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Battery care',
+                                        style: GoogleFonts.baloo2(
+                                            color: AppColors.deepAzure, fontWeight: FontWeight.w800, fontSize: 15)),
+                                    Text(
+                                        newAlerts == 0
+                                            ? 'Health, alerts and service tickets'
+                                            : '$newAlerts new alert${newAlerts == 1 ? '' : 's'}',
+                                        style: GoogleFonts.nunitoSans(
+                                            color: newAlerts == 0 ? AppColors.textSecondary : AppColors.error,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12)),
+                                  ],
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
                       // Live vehicle tracking (PoC — Atlanta EL-440)
                       InkWell(
                         borderRadius: BorderRadius.circular(20),
@@ -269,9 +362,37 @@ class _LandingHubScreenState extends State<LandingHubScreen> {
                       ),
                     ],
                   ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Placeholder in the shape of the landing page.
+class _HubSkeleton extends StatelessWidget {
+  const _HubSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SkeletonBox(height: 100, radius: 24), // balance
+        SizedBox(height: 22),
+        SkeletonBox(height: 128, radius: 18), // vehicles
+        SizedBox(height: 22),
+        SkeletonBox(height: 84), // impact
+        SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: SkeletonBox(height: 112)),
+          SizedBox(width: 14),
+          Expanded(child: SkeletonBox(height: 112)),
+        ]),
+      ],
     );
   }
 }

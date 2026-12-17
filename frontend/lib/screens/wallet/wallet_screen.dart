@@ -7,6 +7,8 @@ import '../../providers/wallet_provider.dart';
 import '../../widgets/aero/aero_background.dart';
 import '../../widgets/aero/glass_panel.dart';
 import '../../widgets/aero/energy_orb_button.dart';
+import '../../widgets/reload_on_reconnect.dart';
+import 'package:flutter/services.dart';
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -15,7 +17,10 @@ class WalletScreen extends StatefulWidget {
   State<WalletScreen> createState() => _WalletScreenState();
 }
 
-class _WalletScreenState extends State<WalletScreen> {
+class _WalletScreenState extends State<WalletScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => context.read<WalletProvider>().load();
+
   @override
   void initState() {
     super.initState();
@@ -23,61 +28,18 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 
   Future<void> _showTopUpSheet() async {
-    final amounts = [200, 500, 1000, 2000];
-    int? selected;
-    await showModalBottomSheet(
+    final amount = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
-          padding: const EdgeInsets.all(24),
-          decoration: const BoxDecoration(
-            color: AppColors.chromeMist,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Add money to wallet', style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.deepAzure)),
-              const SizedBox(height: 20),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: amounts.map((a) {
-                  final isSel = selected == a;
-                  return ChoiceChip(
-                    label: Text('₹$a'),
-                    selected: isSel,
-                    onSelected: (_) => setSheetState(() => selected = a),
-                    selectedColor: AppColors.skyBlue,
-                    labelStyle: GoogleFonts.nunitoSans(color: isSel ? Colors.white : AppColors.deepAzure, fontWeight: FontWeight.w700),
-                    backgroundColor: Colors.white,
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
-              EnergyOrbButton(
-                label: 'Add money',
-                icon: Icons.add_rounded,
-                green: true,
-                width: double.infinity,
-                onPressed: selected == null
-                    ? null
-                    : () async {
-                        Navigator.pop(ctx);
-                        final wallet = context.read<WalletProvider>();
-                        final ok = await wallet.topUp(selected!.toDouble());
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(ok ? 'Added ₹$selected to wallet' : (wallet.error ?? 'Top-up failed'))),
-                        );
-                      },
-              ),
-            ],
-          ),
-        ),
-      ),
+      isScrollControlled: true,
+      builder: (_) => const _TopUpSheet(),
+    );
+    if (amount == null || !mounted) return;
+    final wallet = context.read<WalletProvider>();
+    final ok = await wallet.topUp(amount.toDouble());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? 'Added ₹$amount to wallet' : (wallet.error ?? 'Top-up failed'))),
     );
   }
 
@@ -132,7 +94,7 @@ class _WalletScreenState extends State<WalletScreen> {
                   child: Text('No transactions yet', style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
                 )
               else
-                ...wallet.transactions.map((tx) {
+                ...wallet.transactions.take(10).map((tx) {
                   final isCredit = tx.type == 'topup' || tx.type == 'refund';
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -179,5 +141,96 @@ class _WalletScreenState extends State<WalletScreen> {
       default:
         return type;
     }
+  }
+}
+
+/// Preset amounts or a typed one. Closes with the amount in whole rupees.
+class _TopUpSheet extends StatefulWidget {
+  const _TopUpSheet();
+
+  @override
+  State<_TopUpSheet> createState() => _TopUpSheetState();
+}
+
+class _TopUpSheetState extends State<_TopUpSheet> {
+  static const _presets = [200, 500, 1000, 2000];
+  static const _most = 100000;
+
+  final _custom = TextEditingController();
+  int? _preset;
+
+  int? get _amount {
+    final typed = int.tryParse(_custom.text);
+    if (typed == null) return _preset;
+    return typed >= 1 && typed <= _most ? typed : null;
+  }
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = _amount;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: AppColors.chromeMist,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Add money to wallet', style: GoogleFonts.baloo2(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.deepAzure)),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: _presets.map((a) {
+                  final selected = _preset == a;
+                  return ChoiceChip(
+                    label: Text('₹$a'),
+                    selected: selected,
+                    onSelected: (_) => setState(() {
+                      _preset = a;
+                      _custom.clear();
+                    }),
+                    selectedColor: AppColors.skyBlue,
+                    labelStyle: GoogleFonts.nunitoSans(color: selected ? Colors.white : AppColors.deepAzure, fontWeight: FontWeight.w700),
+                    backgroundColor: Colors.white,
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _custom,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                onChanged: (_) => setState(() => _preset = null),
+                decoration: InputDecoration(
+                  labelText: 'Or enter an amount',
+                  prefixText: '₹ ',
+                  errorText: _custom.text.isNotEmpty && amount == null ? 'Enter from ₹1 to ₹1,00,000' : null,
+                ),
+              ),
+              const SizedBox(height: 24),
+              EnergyOrbButton(
+                label: amount == null ? 'Add money' : 'Add ₹$amount',
+                icon: Icons.add_rounded,
+                green: true,
+                width: double.infinity,
+                onPressed: amount == null ? null : () => Navigator.pop(context, amount),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

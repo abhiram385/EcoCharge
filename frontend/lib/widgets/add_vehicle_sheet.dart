@@ -5,6 +5,9 @@ import '../data/vehicle_catalog.dart';
 import '../services/api_service.dart';
 import 'aero/glass_panel.dart';
 import 'aero/energy_orb_button.dart';
+import 'motion/squash_switch_tile.dart';
+import 'plate_field.dart';
+import '../utils/reg_number.dart';
 
 /// Bottom sheet for adding a vehicle: pick from the catalog or enter one
 /// manually, with an optional plate number either way. Pops `true` if a
@@ -62,6 +65,7 @@ class _AddVehicleSheetState extends State<AddVehicleSheet> {
     final model = _modelCtrl.text.trim();
     final capacity = double.tryParse(_capacityCtrl.text.trim());
     if (make.isEmpty || model.isEmpty || capacity == null || capacity <= 0) return;
+    if (!PlateField.isAcceptable(_regCtrl.text)) return;
 
     setState(() => _saving = true);
     try {
@@ -70,7 +74,7 @@ class _AddVehicleSheetState extends State<AddVehicleSheet> {
         model: model,
         connectorType: _manualConnectorType,
         batteryCapacityKwh: capacity,
-        regNumber: _regCtrl.text.trim().isEmpty ? null : _regCtrl.text.trim(),
+        regNumber: normalizeRegNumber(_regCtrl.text),
         swapCapable: _manualSwapCapable,
       );
       if (!mounted) return;
@@ -83,25 +87,9 @@ class _AddVehicleSheetState extends State<AddVehicleSheet> {
   }
 
   Future<void> _promptRegAndSave(VehicleCatalogEntry entry) async {
-    final regCtrl = TextEditingController();
-    final reg = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Add ${entry.displayName}'),
-        content: TextField(
-          controller: regCtrl,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(hintText: 'Number plate (optional)'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Skip')),
-          TextButton(onPressed: () => Navigator.pop(ctx, regCtrl.text.trim()), child: const Text('Save')),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    await _saveCatalogEntry(entry, (reg == null || reg.isEmpty) ? null : reg);
+    final reg = await showPlateDialog(context, title: 'Add ${entry.displayName}');
+    if (reg == null || !mounted) return; // cancelled
+    await _saveCatalogEntry(entry, reg.isEmpty ? null : reg);
   }
 
   @override
@@ -187,7 +175,8 @@ class _AddVehicleSheetState extends State<AddVehicleSheet> {
       builder: (ctx, setSheetState) {
         final canSave = _makeCtrl.text.trim().isNotEmpty &&
             _modelCtrl.text.trim().isNotEmpty &&
-            (double.tryParse(_capacityCtrl.text.trim()) ?? 0) > 0;
+            (double.tryParse(_capacityCtrl.text.trim()) ?? 0) > 0 &&
+            PlateField.isAcceptable(_regCtrl.text);
         return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -222,11 +211,7 @@ class _AddVehicleSheetState extends State<AddVehicleSheet> {
                 decoration: const InputDecoration(hintText: 'Battery capacity in kWh (e.g. 40) *'),
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: _regCtrl,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(hintText: 'Number plate (optional)'),
-              ),
+              PlateField(controller: _regCtrl, onChanged: (_) => setSheetState(() {})),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -243,11 +228,9 @@ class _AddVehicleSheetState extends State<AddVehicleSheet> {
                 }).toList(),
               ),
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              SquashSwitchTile(
                 value: _manualSwapCapable,
                 onChanged: (v) => setSheetState(() => _manualSwapCapable = v),
-                activeThumbColor: AppColors.leafGreen,
                 title: Text('Swap-capable', style: GoogleFonts.nunitoSans(fontWeight: FontWeight.w700)),
                 subtitle: const Text('This vehicle can use battery swap points'),
               ),

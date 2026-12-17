@@ -9,6 +9,7 @@ import '../../providers/swap_provider.dart';
 import '../../widgets/swap_point_card.dart';
 import '../../widgets/aero/aero_background.dart';
 import 'swap_point_detail_screen.dart';
+import '../../widgets/reload_on_reconnect.dart';
 
 class BatterySwapHomeScreen extends StatefulWidget {
   const BatterySwapHomeScreen({super.key});
@@ -17,7 +18,10 @@ class BatterySwapHomeScreen extends StatefulWidget {
   State<BatterySwapHomeScreen> createState() => _BatterySwapHomeScreenState();
 }
 
-class _BatterySwapHomeScreenState extends State<BatterySwapHomeScreen> {
+class _BatterySwapHomeScreenState extends State<BatterySwapHomeScreen> with ReloadOnReconnect {
+  @override
+  void onReconnect() => _loadLocationAndPoints();
+
   GoogleMapController? _mapController;
   LatLng _center = const LatLng(23.2599, 77.4126); // Default: Bhopal
   bool _mapView = false;

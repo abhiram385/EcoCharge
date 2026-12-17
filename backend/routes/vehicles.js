@@ -3,6 +3,7 @@ const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { BATTERY_CAPACITY_KWH } = require('../utils/batterySimulation');
+const { normalizeRegNumber } = require('../utils/regNumber');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -19,6 +20,11 @@ router.get('/', asyncHandler(async (req, res) => {
 // POST /api/vehicles { make, model, connectorType, regNumber, isDefault, batteryCapacityKwh, swapCapable }
 router.post('/', asyncHandler(async (req, res) => {
   const { make, model, connectorType, regNumber, isDefault, batteryCapacityKwh, swapCapable } = req.body;
+
+  const plate = regNumber ? normalizeRegNumber(regNumber) : null;
+  if (regNumber && !plate) {
+    return res.status(400).json({ error: 'Enter a number plate like MP 04 AB 1234, or leave it blank' });
+  }
 
   if (!make || !model || !connectorType) {
     return res.status(400).json({ error: 'make, model, and connectorType are required' });
@@ -39,7 +45,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
     `INSERT INTO vehicles (user_id, make, model, connector_type, reg_number, is_default, battery_capacity_kwh, swap_capable)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [req.user.id, make, model, connectorType, regNumber || null, !!isDefault, normalizedCapacity, !!swapCapable]
+    [req.user.id, make, model, connectorType, plate, !!isDefault, normalizedCapacity, !!swapCapable]
   );
 
   res.status(201).json({ vehicle: formatVehicle(rows[0]) });
@@ -48,6 +54,12 @@ router.post('/', asyncHandler(async (req, res) => {
 // PATCH /api/vehicles/:id { regNumber?, batteryLevelPct?, isDefault? }
 router.patch('/:id', asyncHandler(async (req, res) => {
   const { regNumber, batteryLevelPct, isDefault } = req.body;
+
+  // An empty string clears the plate; anything else must be a real one.
+  const plate = regNumber ? normalizeRegNumber(regNumber) : regNumber;
+  if (regNumber && !plate) {
+    return res.status(400).json({ error: 'Enter a number plate like MP 04 AB 1234, or leave it blank' });
+  }
 
   if (batteryLevelPct !== undefined && batteryLevelPct !== null) {
     const pct = Number(batteryLevelPct);
@@ -70,7 +82,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
          battery_level_pct = COALESCE($2, battery_level_pct),
          is_default = COALESCE($3, is_default)
        WHERE id = $4 AND user_id = $5 RETURNING *`,
-      [regNumber ?? null, batteryLevelPct ?? null, isDefault ?? null, req.params.id, req.user.id]
+      [plate ?? null, batteryLevelPct ?? null, isDefault ?? null, req.params.id, req.user.id]
     );
     if (rows.length === 0) {
       await client.query('ROLLBACK');

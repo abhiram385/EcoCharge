@@ -26,7 +26,7 @@ router.post('/start', asyncHandler(async (req, res) => {
   if (autoStopPct !== undefined && autoStopPct !== null) {
     normalizedAutoStopPct = Number(autoStopPct);
     if (!isValidAutoStopPct(normalizedAutoStopPct)) {
-      return res.status(400).json({ error: 'autoStopPct must be one of 10, 20, ..., 100' });
+      return res.status(400).json({ error: 'autoStopPct must be a whole number from 1 to 100' });
     }
   }
 
@@ -57,14 +57,25 @@ router.post('/start', asyncHandler(async (req, res) => {
   // later edited or deleted. Sessions with no vehicle attached keep the
   // flat BATTERY_CAPACITY_KWH default.
   let sessionCapacityKwh = BATTERY_CAPACITY_KWH;
+  // Start from the level the app shows for this vehicle. Only a session with no
+  // vehicle has nothing to go on and gets a made-up one.
+  let startPct = null;
   if (vehicleId) {
     // The compat check above already confirmed this vehicle exists and
     // belongs to this user, so a row is guaranteed here.
-    const vehicleRow = await pool.query('SELECT battery_capacity_kwh FROM vehicles WHERE id = $1 AND user_id = $2', [
+    const vehicleRow = await pool.query('SELECT battery_capacity_kwh, battery_level_pct FROM vehicles WHERE id = $1 AND user_id = $2', [
       vehicleId,
       req.user.id,
     ]);
     sessionCapacityKwh = Number(vehicleRow.rows[0].battery_capacity_kwh);
+    startPct = Number(vehicleRow.rows[0].battery_level_pct);
+  }
+  if (startPct === null) startPct = randomStartBatteryPct();
+  if (startPct >= 100) {
+    return res.status(409).json({ error: 'This battery is already full' });
+  }
+  if (normalizedAutoStopPct !== null && normalizedAutoStopPct <= startPct) {
+    return res.status(400).json({ error: `The battery is at ${startPct}%. Choose a higher level to stop at.` });
   }
 
   const existingActive = await pool.query(
@@ -88,7 +99,7 @@ router.post('/start', asyncHandler(async (req, res) => {
         stationId,
         connectorId,
         vehicleId || null,
-        randomStartBatteryPct(),
+        startPct,
         normalizedAutoStopPct,
         sessionCapacityKwh,
       ]
@@ -246,7 +257,7 @@ router.patch('/:id/auto-stop', asyncHandler(async (req, res) => {
   if (autoStopPct !== undefined && autoStopPct !== null) {
     normalizedAutoStopPct = Number(autoStopPct);
     if (!isValidAutoStopPct(normalizedAutoStopPct)) {
-      return res.status(400).json({ error: 'autoStopPct must be one of 10, 20, ..., 100' });
+      return res.status(400).json({ error: 'autoStopPct must be a whole number from 1 to 100' });
     }
   }
 

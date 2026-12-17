@@ -22,10 +22,19 @@ class WalletProvider extends ChangeNotifier {
     _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _onExternalWallet);
   }
 
+  /// Forgets the signed-in user's wallet.
+  void reset() {
+    balance = 0;
+    transactions = [];
+    error = null;
+    notifyListeners();
+  }
+
   Future<void> load() async {
     isLoading = true;
     notifyListeners();
     try {
+      await _api.confirmPendingTopups();
       final data = await _api.getWallet();
       balance = (data['balance'] as num).toDouble();
       transactions =
@@ -45,6 +54,12 @@ class WalletProvider extends ChangeNotifier {
   /// this method decides client-side.
   Future<bool> topUp(double amount) async {
     error = null;
+    if (kIsWeb) {
+      // The payment plugin only exists for Android and iOS.
+      error = 'Adding money works in the phone app only, not in a browser.';
+      notifyListeners();
+      return false;
+    }
     try {
       final order = await _api.createTopupOrder(amount);
       _topUpCompleter = Completer<bool>();
