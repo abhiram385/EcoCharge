@@ -17,6 +17,10 @@ const historyRoutes = require('./routes/history');
 
 const app = express();
 
+// Behind our own reverse proxy (AWS), take the caller's address from it, or
+// every user would share one rate limit. Unset elsewhere.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+
 app.use(helmet());
 app.use(cors());
 // Keep the raw body around so webhook signatures can be verified byte-for-byte
