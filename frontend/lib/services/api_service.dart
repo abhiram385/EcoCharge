@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'connectivity_service.dart';
@@ -15,26 +16,46 @@ class ApiService {
   );
 
   static const _tokenKey = 'ecocharge_auth_token';
+  static const _refreshKey = 'ecocharge_refresh_token';
   static final healthUrl = Uri.parse('$baseUrl/health');
+
+  /// Called when the server no longer accepts this device, so the app can
+  /// return to the sign-in screen.
+  static void Function()? onSignedOut;
 
   final _cache = OfflineCache();
   ConnectivityService get _net => ConnectivityService.instance;
 
-  // Plain SharedPreferences rather than an encrypted store: this is a
-  // single-user demo app and a bearer JWT here isn't worth the reliability
-  // cost — flutter_secure_storage's first read was blocking app startup on
-  // some Android devices.
+  // Plain SharedPreferences rather than an encrypted store: flutter_secure_storage's
+  // first read was blocking app startup on some Android devices. The access token
+  // lasts 15 minutes, and a lost phone's refresh token can be revoked.
   Future<String?> get _token async =>
       (await SharedPreferences.getInstance()).getString(_tokenKey);
 
-  Future<void> saveToken(String token) async {
+  Future<void> saveToken(String token, [String? refreshToken]) async {
     await _cache.clear(); // never show one account's saved data to another
-    await (await SharedPreferences.getInstance()).setString(_tokenKey, token);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_tokenKey, token);
+    if (refreshToken != null) await prefs.setString(_refreshKey, refreshToken);
   }
 
+  /// Signs this device out, here and (if it can be reached) on the server.
   Future<void> clearToken() async {
+    final refreshToken = (await SharedPreferences.getInstance()).getString(_refreshKey);
+    await _forgetSignIn();
+    if (refreshToken != null) {
+      unawaited(_raw('POST', _uri('/api/auth/logout'), await _headers(auth: false),
+              jsonEncode({'refreshToken': refreshToken}))
+          .timeout(const Duration(seconds: 10))
+          .then((_) {}, onError: (_) {}));
+    }
+  }
+
+  Future<void> _forgetSignIn() async {
     await _cache.clear();
-    await (await SharedPreferences.getInstance()).remove(_tokenKey);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+    await prefs.remove(_refreshKey);
   }
 
   Future<bool> get isLoggedIn async => (await _token) != null;
@@ -46,6 +67,75 @@ class ApiService {
       if (token != null) headers['Authorization'] = 'Bearer $token';
     }
     return headers;
+  }
+
+  // ---------- Sending, with silent renewal ----------
+
+  static Future<http.Response> _raw(String method, Uri uri, Map<String, String> headers, [String? body]) async {
+    // A new client each time, as http.get does, so tests can stand one in.
+    final client = http.Client();
+    try {
+      final request = http.Request(method, uri)..headers.addAll(headers);
+      if (body != null) request.body = body;
+      return await http.Response.fromStream(await client.send(request));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Sends a request; if the access token has run out, renews it and resends.
+  Future<http.Response> _call(String method, Uri uri, {String? body}) async {
+    final headers = await _headers();
+    final res = await _raw(method, uri, headers, body);
+    if (res.statusCode != 401 || !headers.containsKey('Authorization')) return res;
+    final token = await _renew();
+    if (token == null) return res;
+    return _raw(method, uri, {...headers, 'Authorization': 'Bearer $token'}, body);
+  }
+
+  static Future<String?>? _renewing;
+
+  /// One renewal at a time, however many requests are waiting on it.
+  Future<String?> _renew() => _renewing ??= _doRenew().whenComplete(() => _renewing = null);
+
+  Future<String?> _doRenew() async {
+    final prefs = await SharedPreferences.getInstance();
+    final refreshToken = prefs.getString(_refreshKey);
+    if (refreshToken != null) {
+      final res = await _raw('POST', _uri('/api/auth/refresh'), await _headers(auth: false),
+          jsonEncode({'refreshToken': refreshToken}));
+      if (res.statusCode == 200) {
+        final token = jsonDecode(res.body)['token'] as String;
+        await prefs.setString(_tokenKey, token);
+        return token;
+      }
+      // Only a clear refusal signs the user out; a server error does not.
+      if (res.statusCode != 401) return null;
+    }
+    await _forgetSignIn();
+    onSignedOut?.call();
+    return null;
+  }
+
+  // ---------- For other API classes (partner, care) ----------
+
+  Future<dynamic> getJson(String path, {Map<String, String>? query}) =>
+      _read(path, query: query, cacheKey: query == null ? path : Uri(path: path, queryParameters: query).toString());
+
+  Future<dynamic> send(String method, String path, {Object? body, List<String> invalidates = const []}) =>
+      _write(() => _call(method, _uri(path), body: body == null ? null : jsonEncode(body)),
+          invalidates: invalidates);
+
+  /// A file (CSV), returned as bytes rather than decoded.
+  Future<List<int>> download(String path, {Map<String, String>? query}) async {
+    if (!_net.isOnline && !await _net.probe()) {
+      throw OfflineException("You're offline. Exporting needs an internet connection.");
+    }
+    final res = await _call('GET', _uri(path, query));
+    if (res.statusCode != 200) {
+      throw ApiException('Could not export the file', statusCode: res.statusCode);
+    }
+    return res.bodyBytes;
   }
 
   Uri _uri(String path, [Map<String, String>? query]) =>
@@ -78,8 +168,7 @@ class ApiService {
     try {
       // Wait less when there is something to fall back on. With nothing saved,
       // allow for the server waking from sleep.
-      final res = await http
-          .get(_uri(path, query), headers: await _headers())
+      final res = await _call('GET', _uri(path, query))
           .timeout(Duration(seconds: saved != null ? 10 : 30));
       if (!_serverUnreachable(res.statusCode)) {
         final data = await _handle(res);
@@ -127,19 +216,17 @@ class ApiService {
   // ---------- Auth ----------
 
   Future<Map<String, dynamic>> requestOtp(String phone) async {
-    final headers = await _headers(auth: false);
-    return await _write(() => http.post(_uri('/api/auth/request-otp'),
-        headers: headers, body: jsonEncode({'phone': phone})));
+    return await send('POST', '/api/auth/request-otp', body: {'phone': phone});
   }
 
   Future<Map<String, dynamic>> verifyOtp(String phone, String code, {String? name}) async {
-    final headers = await _headers(auth: false);
-    final data = await _write(() => http.post(
-          _uri('/api/auth/verify-otp'),
-          headers: headers,
-          body: jsonEncode({'phone': phone, 'code': code, if (name != null) 'name': name}),
-        ));
-    await saveToken(data['token']);
+    final Map<String, dynamic> data = await send('POST', '/api/auth/verify-otp', body: {
+      'phone': phone,
+      'code': code,
+      if (name != null) 'name': name,
+      'deviceLabel': kIsWeb ? 'Web browser' : '${defaultTargetPlatform.name} app',
+    });
+    await saveToken(data['token'], data['refreshToken']);
     return data;
   }
 
@@ -174,8 +261,7 @@ class ApiService {
     bool isDefault = false,
     bool swapCapable = false,
   }) async {
-    final headers = await _headers();
-    return await _write(() => http.post(_uri('/api/vehicles'), headers: headers, body: jsonEncode({
+    return await _write(() => _call('POST', _uri('/api/vehicles'), body: jsonEncode({
           'make': make,
           'model': model,
           'connectorType': connectorType,
@@ -187,8 +273,7 @@ class ApiService {
   }
 
   Future<void> deleteVehicle(String id) async {
-    final headers = await _headers();
-    await _write(() => http.delete(_uri('/api/vehicles/$id'), headers: headers), invalidates: ['/api/vehicles', '/api/dashboard']);
+    await _write(() => _call('DELETE', _uri('/api/vehicles/$id')), invalidates: ['/api/vehicles', '/api/dashboard']);
   }
 
   // ---------- Bookings ----------
@@ -200,8 +285,7 @@ class ApiService {
     required DateTime slotStart,
     required DateTime slotEnd,
   }) async {
-    final headers = await _headers();
-    return await _write(() => http.post(_uri('/api/bookings'), headers: headers, body: jsonEncode({
+    return await _write(() => _call('POST', _uri('/api/bookings'), body: jsonEncode({
           'stationId': stationId,
           'connectorId': connectorId,
           'vehicleId': vehicleId,
@@ -216,8 +300,7 @@ class ApiService {
   }
 
   Future<void> cancelBooking(String id) async {
-    final headers = await _headers();
-    await _write(() => http.post(_uri('/api/bookings/$id/cancel'), headers: headers), invalidates: ['/api/bookings']);
+    await _write(() => _call('POST', _uri('/api/bookings/$id/cancel')), invalidates: ['/api/bookings']);
   }
 
   // ---------- Charging sessions ----------
@@ -229,8 +312,7 @@ class ApiService {
     String? bookingId,
     int? autoStopPct,
   }) async {
-    final headers = await _headers();
-    return await _write(() => http.post(_uri('/api/sessions/start'), headers: headers, body: jsonEncode({
+    return await _write(() => _call('POST', _uri('/api/sessions/start'), body: jsonEncode({
           'stationId': stationId,
           'connectorId': connectorId,
           'vehicleId': vehicleId,
@@ -244,13 +326,11 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> stopSession(String sessionId) async {
-    final headers = await _headers();
-    return await _write(() => http.post(_uri('/api/sessions/$sessionId/stop'), headers: headers), invalidates: ['/api/sessions/active', '/api/sessions/history', '/api/wallet', '/api/dashboard']);
+    return await _write(() => _call('POST', _uri('/api/sessions/$sessionId/stop')), invalidates: ['/api/sessions/active', '/api/sessions/history', '/api/wallet', '/api/dashboard']);
   }
 
   Future<Map<String, dynamic>> setAutoStop(String sessionId, int? autoStopPct) async {
-    final headers = await _headers();
-    return await _write(() => http.patch(_uri('/api/sessions/$sessionId/auto-stop'), headers: headers, body: jsonEncode({'autoStopPct': autoStopPct})), invalidates: ['/api/sessions/active']);
+    return await _write(() => _call('PATCH', _uri('/api/sessions/$sessionId/auto-stop'), body: jsonEncode({'autoStopPct': autoStopPct})), invalidates: ['/api/sessions/active']);
   }
 
   Future<List<dynamic>> getSessionHistory() async {
@@ -258,18 +338,7 @@ class ApiService {
     return data['sessions'];
   }
 
-  // Returns the raw CSV bytes rather than going through _handle(), which
-  // assumes a JSON body.
-  Future<List<int>> exportHistory() async {
-    if (!_net.isOnline && !await _net.probe()) {
-      throw OfflineException("You're offline. Exporting needs an internet connection.");
-    }
-    final res = await http.get(_uri('/api/history/export'), headers: await _headers());
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException('Could not export history', statusCode: res.statusCode);
-    }
-    return res.bodyBytes;
-  }
+  Future<List<int>> exportHistory() => download('/api/history/export');
 
   // ---------- Battery swap ----------
 
@@ -287,8 +356,7 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> redeemSwap(String swapPointId, String packId, {String? vehicleId}) async {
-    final headers = await _headers();
-    return await _write(() => http.post(_uri('/api/swap/$swapPointId/redeem'), headers: headers, body: jsonEncode({'packId': packId, 'vehicleId': vehicleId})), invalidates: ['/api/swap/$swapPointId', '/api/swap/history/me', '/api/wallet', '/api/dashboard', '/api/vehicles']);
+    return await _write(() => _call('POST', _uri('/api/swap/$swapPointId/redeem'), body: jsonEncode({'packId': packId, 'vehicleId': vehicleId})), invalidates: ['/api/swap/$swapPointId', '/api/swap/history/me', '/api/wallet', '/api/dashboard', '/api/vehicles']);
   }
 
   Future<List<dynamic>> swapHistory() async {
@@ -297,8 +365,7 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> updateVehicle(String id, {String? regNumber, int? batteryLevelPct, bool? isDefault}) async {
-    final headers = await _headers();
-    return await _write(() => http.patch(_uri('/api/vehicles/$id'), headers: headers, body: jsonEncode({'regNumber': regNumber, 'batteryLevelPct': batteryLevelPct, 'isDefault': isDefault})), invalidates: ['/api/vehicles', '/api/dashboard']);
+    return await _write(() => _call('PATCH', _uri('/api/vehicles/$id'), body: jsonEncode({'regNumber': regNumber, 'batteryLevelPct': batteryLevelPct, 'isDefault': isDefault})), invalidates: ['/api/vehicles', '/api/dashboard']);
   }
 
   // ---------- Dashboard ----------
@@ -332,8 +399,7 @@ class ApiService {
   /// Step 1 of a top-up: opens a Razorpay order server-side. Nothing is
   /// credited yet — returns {orderId, amount, keyId} for the Checkout SDK.
   Future<Map<String, dynamic>> createTopupOrder(double amount) async {
-    final headers = await _headers();
-    return await _write(() => http.post(_uri('/api/wallet/topup/order'), headers: headers, body: jsonEncode({'amount': amount})));
+    return await _write(() => _call('POST', _uri('/api/wallet/topup/order'), body: jsonEncode({'amount': amount})));
   }
 
   /// Step 2: hands the Checkout SDK's result to the backend, which verifies
@@ -354,8 +420,7 @@ class ApiService {
   static const _pendingKey = 'ecocharge_pending_topups';
 
   Future<Map<String, dynamic>> _sendTopup(String payment) async {
-    final res = await http
-        .post(_uri('/api/wallet/topup/verify'), headers: await _headers(), body: payment)
+    final res = await _call('POST', _uri('/api/wallet/topup/verify'), body: payment)
         .timeout(const Duration(seconds: 60));
     final Map<String, dynamic> data;
     try {

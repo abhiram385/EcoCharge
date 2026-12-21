@@ -71,3 +71,13 @@ and a rider.
 - [ ] README, `.env.example`, `flutter analyze`, `flutter test`, `flutter build web`.
 
 ## Progress notes
+
+### Phase 0 — shipped
+
+Hashed, rate-limited login codes; 15-minute access tokens with revocable
+refresh tokens and silent renewal in the app; double-entry ledger carrying
+top-ups, session payments and swaps (existing balances get opening journals);
+price and power stored on each session; server-side auto-stop on pg-boss;
+append-only audit log. Tests run against a real PostgreSQL 17.
+
+**Next:** partners, outlets, permissions and the partner mode shell.

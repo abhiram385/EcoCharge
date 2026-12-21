@@ -9,9 +9,26 @@ import 'providers/wallet_provider.dart';
 import 'providers/swap_provider.dart';
 import 'care/care_store.dart';
 import 'screens/splash_screen.dart';
+import 'screens/auth/phone_entry_screen.dart';
 import 'services/api_service.dart';
 import 'services/connectivity_service.dart';
 import 'widgets/offline_banner.dart';
+
+final navigatorKey = GlobalKey<NavigatorState>();
+
+/// The server has stopped accepting this device: forget what's loaded and ask
+/// for a new SMS code.
+void _returnToSignIn() {
+  final context = navigatorKey.currentContext;
+  if (context == null) return;
+  context.read<SessionProvider>().reset();
+  context.read<WalletProvider>().reset();
+  context.read<AuthProvider>().logout();
+  navigatorKey.currentState?.pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const PhoneEntryScreen()),
+    (route) => false,
+  );
+}
 
 void main() {
   // Make build/runtime failures visible on screen instead of a blank freeze —
@@ -36,6 +53,7 @@ void main() {
     };
     WidgetsFlutterBinding.ensureInitialized();
     ConnectivityService.instance.start(ApiService.healthUrl);
+    ApiService.onSignedOut = _returnToSignIn;
     runApp(const EcoChargeApp());
   }, (error, stack) {
     debugPrint('Uncaught zone error: $error\n$stack');
@@ -58,6 +76,7 @@ class EcoChargeApp extends StatelessWidget {
       ],
       child: MaterialApp(
         title: 'EcoCharge',
+        navigatorKey: navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         builder: (context, child) => OfflineBanner(child: child!),

@@ -8,7 +8,7 @@ function toE164(phone) {
   return `+${digits}`;
 }
 
-async function sendViaSmsGateway(phone, code, expiryMinutes) {
+async function sendViaSmsGateway(phone, text) {
   const user = process.env.SMS_GATEWAY_USER;
   const password = process.env.SMS_GATEWAY_PASSWORD;
   if (!user || !password) {
@@ -25,12 +25,7 @@ async function sendViaSmsGateway(phone, code, expiryMinutes) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      // Sent from an ordinary SIM, so Indian carriers block anything that
-      // pattern-matches transactional OTP text ("verification code", bare
-      // digits, etc.) with a permanent error. Casual phrasing gets through.
-      textMessage: {
-        text: `hey! use ${code} to log in to EcoCharge (expires in ${expiryMinutes} min)`,
-      },
+      textMessage: { text },
       phoneNumbers: [toE164(phone)],
     }),
   });
@@ -55,8 +50,20 @@ async function sendOtpSms(phone, code) {
   console.log(`[OTP] code ${code} for ${phone} (expires in ${expiryMinutes} min, provider=${provider})`);
 
   if (provider === 'smsgateway') {
-    await sendViaSmsGateway(phone, code, expiryMinutes);
+    // Sent from an ordinary SIM, so Indian carriers block anything that
+    // pattern-matches transactional OTP text ("verification code", bare
+    // digits, etc.) with a permanent error. Casual phrasing gets through.
+    await sendViaSmsGateway(phone, `hey! use ${code} to log in to EcoCharge (expires in ${expiryMinutes} min)`);
   }
 }
 
-module.exports = { sendOtpSms };
+/// A notification text. With the console provider it is only logged.
+async function sendSms(phone, text) {
+  if ((process.env.SMS_PROVIDER || 'console') === 'smsgateway') {
+    await sendViaSmsGateway(phone, text);
+  } else {
+    console.log(`[SMS] ${text}`);
+  }
+}
+
+module.exports = { sendOtpSms, sendSms, toE164 };

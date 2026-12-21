@@ -2,6 +2,10 @@ const express = require('express');
 const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
+const { lockWallet, postSale } = require('../services/wallet');
+const { resolvePrice } = require('../services/pricing');
+const { visible } = require('../services/visibility');
+const { toPaise, fromPaise } = require('../ledger/ledger');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -70,7 +74,8 @@ router.post('/:id/redeem', asyncHandler(async (req, res) => {
     await client.query('BEGIN');
 
     const packResult = await client.query(
-      'SELECT * FROM swap_packs WHERE id = $1 AND swap_point_id = $2 FOR UPDATE',
+      `SELECT p.*, sp.org_id FROM swap_packs p JOIN swap_points sp ON sp.id = p.swap_point_id
+        WHERE p.id = $1 AND p.swap_point_id = $2 AND ${visible('sp')} FOR UPDATE OF p`,
       [packId, req.params.id]
     );
     if (packResult.rows.length === 0) {
@@ -83,14 +88,15 @@ router.post('/:id/redeem', asyncHandler(async (req, res) => {
       return res.status(409).json({ error: 'No packs currently available at this point' });
     }
 
-    const cost = Number(pack.price_per_swap);
-    const balanceResult = await client.query('SELECT wallet_balance FROM users WHERE id = $1 FOR UPDATE', [
-      req.user.id,
-    ]);
-    const balance = Number(balanceResult.rows[0].wallet_balance);
-    if (balance < cost) {
+    const { price } = await resolvePrice(client, { swapPackId: pack.id }, pack.price_per_swap);
+    const wallet = await lockWallet(client, req.user.id);
+    if (wallet.spendable < toPaise(price)) {
       await client.query('ROLLBACK');
-      return res.status(402).json({ error: 'Insufficient wallet balance. Please top up.', cost, balance });
+      return res.status(402).json({
+        error: 'Insufficient wallet balance. Please top up.',
+        cost: price,
+        balance: Math.max(0, wallet.spendable) / 100,
+      });
     }
 
     if (vehicleId) {
@@ -108,29 +114,30 @@ router.post('/:id/redeem', asyncHandler(async (req, res) => {
       'UPDATE swap_packs SET available_count = available_count - 1 WHERE id = $1',
       [packId]
     );
-    await client.query('UPDATE users SET wallet_balance = wallet_balance - $1, updated_at = now() WHERE id = $2', [
-      cost,
-      req.user.id,
-    ]);
-
     const tx = await client.query(
-      `INSERT INTO swap_transactions (user_id, swap_point_id, pack_id, vehicle_id, cost)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [req.user.id, req.params.id, packId, vehicleId || null, cost]
+      `INSERT INTO swap_transactions (user_id, swap_point_id, pack_id, vehicle_id, cost, org_id, price_snapshot)
+       VALUES ($1, $2, $3, $4, $5, $6, $5) RETURNING *`,
+      [req.user.id, req.params.id, packId, vehicleId || null, fromPaise(toPaise(price)), pack.org_id]
     );
 
-    await client.query(
-      `INSERT INTO wallet_transactions (user_id, type, amount, reference)
-       VALUES ($1, 'battery_swap', $2, 'battery_swap')`,
-      [req.user.id, cost]
-    );
+    await postSale(client, {
+      userId: req.user.id,
+      paise: toPaise(price),
+      orgId: pack.org_id,
+      swapPointId: req.params.id,
+      key: `swap:${tx.rows[0].id}`,
+      referenceType: 'swap',
+      referenceId: tx.rows[0].id,
+      walletType: 'battery_swap',
+      reference: 'battery_swap',
+    });
 
     if (vehicleId) {
       await client.query('UPDATE vehicles SET battery_level_pct = 100 WHERE id = $1', [vehicleId]);
     }
 
     await client.query('COMMIT');
-    res.status(201).json({ swap: formatTransaction(tx.rows[0], cost) });
+    res.status(201).json({ swap: formatTransaction(tx.rows[0], price) });
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

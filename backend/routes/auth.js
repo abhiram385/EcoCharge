@@ -1,127 +1,133 @@
 const express = require('express');
-const jwt = require('jsonwebtoken');
-const rateLimit = require('express-rate-limit');
 const { pool } = require('../db/pool');
-const { generateOtp } = require('../utils/otp');
 const { sendOtpSms } = require('../utils/sms');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
+const { issueOtp, checkOtp } = require('../auth/otpStore');
+const { issueSession, refreshAccess, sha256 } = require('../auth/tokens');
+const { HttpError, isUuid } = require('../utils/httpError');
 
 const router = express.Router();
 
-const otpRequestLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000, // 10 minutes
-  max: 5, // 5 OTP requests per phone-ish window per IP
-  message: { error: 'Too many OTP requests. Please try again later.' },
-});
-
-const isDevOtpAllowed = process.env.EXPOSE_OTP_IN_RESPONSE === 'true';
+// Off unless explicitly switched on: whoever can read the response can sign in
+// as that phone number.
+const isDevOtpAllowed = () => process.env.EXPOSE_OTP_IN_RESPONSE === 'true';
 
 function isValidPhone(phone) {
   return typeof phone === 'string' && /^\+?[1-9]\d{7,14}$/.test(phone);
 }
 
-// POST /api/auth/request-otp { phone }
-router.post('/request-otp', otpRequestLimiter, asyncHandler(async (req, res) => {
-  const { phone } = req.body;
-
-  if (!isValidPhone(phone)) {
-    return res.status(400).json({ error: 'Enter a valid phone number in international format, e.g. +919876543210' });
-  }
-
-  const code = generateOtp();
-  const expiresAt = new Date(Date.now() + Number(process.env.OTP_EXPIRY_MINUTES || 5) * 60 * 1000);
-
-  await pool.query(
-    'INSERT INTO otp_codes (phone, code, expires_at) VALUES ($1, $2, $3)',
-    [phone, code, expiresAt]
-  );
-
+async function sendCode(req, res, phone, purpose) {
+  const code = await issueOtp(pool, { phone, ip: req.ip, purpose });
   try {
     await sendOtpSms(phone, code);
   } catch (err) {
     console.error('[OTP] Failed to send SMS:', err.message);
-    return res.status(502).json({ error: 'Failed to send OTP. Please try again.' });
+    throw new HttpError(502, 'Failed to send OTP. Please try again.');
   }
+  res.json({ message: 'OTP sent successfully', devOtp: isDevOtpAllowed() ? code : undefined });
+}
 
-  res.json({
-    message: 'OTP sent successfully',
-    // Only included when EXPOSE_OTP_IN_RESPONSE=true is explicitly set, independent
-    // of NODE_ENV, so a deployed instance can run NODE_ENV=production (correct
-    // logging/perf behavior) while still opting into returning the code — this app
-    // is personal/single-user, so there's no real security concern in doing so.
-    devOtp: isDevOtpAllowed ? code : undefined,
-  });
+const formatUser = (user) => ({
+  id: user.id,
+  phone: user.phone,
+  name: user.name,
+  email: user.email,
+  walletBalance: Number(user.wallet_balance),
+});
+
+// POST /api/auth/request-otp { phone }
+router.post('/request-otp', asyncHandler(async (req, res) => {
+  const { phone } = req.body;
+  if (!isValidPhone(phone)) {
+    throw new HttpError(400, 'Enter a valid phone number in international format, e.g. +919876543210');
+  }
+  await sendCode(req, res, phone, 'login');
 }));
 
-// POST /api/auth/verify-otp { phone, code, name? }
+// POST /api/auth/verify-otp { phone, code, name?, deviceLabel? }
 router.post('/verify-otp', asyncHandler(async (req, res) => {
-  const { phone, code, name } = req.body;
-
+  const { phone, code, name, deviceLabel } = req.body;
   if (!isValidPhone(phone) || !code) {
-    return res.status(400).json({ error: 'Phone and OTP code are required' });
+    throw new HttpError(400, 'Phone and OTP code are required');
   }
+  await checkOtp(pool, { phone, code, purpose: 'login' });
 
-  const { rows } = await pool.query(
-    `SELECT * FROM otp_codes
-     WHERE phone = $1 AND code = $2 AND consumed = FALSE AND expires_at > now()
-     ORDER BY created_at DESC LIMIT 1`,
-    [phone, code]
-  );
+  await pool.query('INSERT INTO users (phone, name) VALUES ($1, $2) ON CONFLICT (phone) DO NOTHING', [
+    phone,
+    name || null,
+  ]);
+  const { rows } = await pool.query('SELECT * FROM users WHERE phone = $1', [phone]);
+  const session = await issueSession(pool, rows[0], deviceLabel || req.get('user-agent'));
 
-  if (rows.length === 0) {
-    return res.status(400).json({ error: 'Invalid or expired OTP' });
-  }
+  res.json({ ...session, user: formatUser(rows[0]) });
+}));
 
-  await pool.query('UPDATE otp_codes SET consumed = TRUE WHERE id = $1', [rows[0].id]);
+// POST /api/auth/refresh { refreshToken }
+router.post('/refresh', asyncHandler(async (req, res) => {
+  const token = req.body.refreshToken ? await refreshAccess(pool, req.body.refreshToken) : null;
+  if (!token) return res.status(401).json({ error: 'Please sign in again', code: 'sign_in_again' });
+  res.json({ token });
+}));
 
-  let userResult = await pool.query('SELECT * FROM users WHERE phone = $1', [phone]);
-  let user;
-
-  if (userResult.rows.length === 0) {
-    const inserted = await pool.query(
-      'INSERT INTO users (phone, name) VALUES ($1, $2) RETURNING *',
-      [phone, name || null]
+// POST /api/auth/logout { refreshToken } — works even once the access token has expired.
+router.post('/logout', asyncHandler(async (req, res) => {
+  if (req.body.refreshToken) {
+    await pool.query(
+      'UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL',
+      [sha256(String(req.body.refreshToken))]
     );
-    user = inserted.rows[0];
-  } else {
-    user = userResult.rows[0];
   }
-
-  const token = jwt.sign({ sub: user.id, phone: user.phone }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '30d',
-  });
-
-  res.json({
-    token,
-    user: {
-      id: user.id,
-      phone: user.phone,
-      name: user.name,
-      email: user.email,
-      walletBalance: Number(user.wallet_balance),
-    },
-  });
+  res.json({ loggedOut: true });
 }));
 
 // GET /api/auth/me — rehydrate current user (fixes client-side bootstrap gap)
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
+  if (rows.length === 0) throw new HttpError(401, 'User no longer exists');
+  res.json({ user: formatUser(rows[0]) });
+}));
 
-  if (rows.length === 0) {
-    return res.status(401).json({ error: 'User no longer exists' });
-  }
+// POST /api/auth/step-up {}        sends a code to the signed-in phone
+// POST /api/auth/step-up { code }  marks this device as freshly verified
+router.post('/step-up', requireAuth, asyncHandler(async (req, res) => {
+  const { rows } = await pool.query('SELECT phone FROM users WHERE id = $1', [req.user.id]);
+  const { phone } = rows[0];
+  if (!req.body.code) return sendCode(req, res, phone, 'step_up');
 
-  const user = rows[0];
+  await checkOtp(pool, { phone, code: req.body.code, purpose: 'step_up' });
+  await pool.query('UPDATE refresh_tokens SET stepped_up_at = now() WHERE id = $1', [req.user.sessionId]);
+  res.json({ steppedUp: true, validForSeconds: 300 });
+}));
+
+// GET /api/auth/devices
+router.get('/devices', requireAuth, asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT id, device_label, created_at, last_used_at FROM refresh_tokens
+      WHERE user_id = $1 AND revoked_at IS NULL ORDER BY last_used_at DESC`,
+    [req.user.id]
+  );
   res.json({
-    user: {
-      id: user.id,
-      phone: user.phone,
-      name: user.name,
-      email: user.email,
-      walletBalance: Number(user.wallet_balance),
-    },
+    devices: rows.map((r) => ({
+      id: r.id,
+      label: r.device_label,
+      createdAt: r.created_at,
+      lastUsedAt: r.last_used_at,
+      current: r.id === req.user.sessionId,
+    })),
   });
+}));
+
+// DELETE /api/auth/devices/:id
+router.delete('/devices/:id', requireAuth, asyncHandler(async (req, res) => {
+  const result = isUuid(req.params.id)
+    ? await pool.query(
+        'UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL',
+        [req.params.id, req.user.id]
+      )
+    : { rowCount: 0 };
+  if (result.rowCount === 0) throw new HttpError(404, 'Device not found');
+  res.json({ revoked: true });
 }));
 
 module.exports = router;

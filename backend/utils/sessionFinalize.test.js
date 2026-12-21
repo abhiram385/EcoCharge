@@ -5,6 +5,9 @@ function makeClient(balance, { sessionUpdateRows } = {}) {
     if (sql.startsWith('BEGIN') || sql.startsWith('COMMIT') || sql.startsWith('ROLLBACK')) {
       return Promise.resolve({});
     }
+    if (sql.includes('INSERT INTO ledger_journals')) {
+      return Promise.resolve({ rows: [{ id: 'j1' }] });
+    }
     if (sql.includes('SELECT wallet_balance')) {
       return Promise.resolve({ rows: [{ wallet_balance: balance }] });
     }

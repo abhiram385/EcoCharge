@@ -10,6 +10,10 @@ const {
   BATTERY_CAPACITY_KWH,
 } = require('../utils/batterySimulation');
 const { finalizeSession } = require('../utils/sessionFinalize');
+const { computeCharge } = require('../utils/sessionMath');
+const { resolvePrice } = require('../services/pricing');
+const { visible } = require('../services/visibility');
+const { isUuid } = require('../utils/httpError');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -30,11 +34,13 @@ router.post('/start', asyncHandler(async (req, res) => {
     }
   }
 
-  const connector = await pool.query('SELECT * FROM connectors WHERE id = $1 AND station_id = $2', [
-    connectorId,
-    stationId,
-  ]);
-  if (connector.rows.length === 0) {
+  const connector = await pool.query(
+    `SELECT c.*, s.org_id, ${visible('s')} AS open_to_riders
+       FROM connectors c JOIN stations s ON s.id = c.station_id
+      WHERE c.id = $1 AND c.station_id = $2`,
+    [connectorId, stationId]
+  );
+  if (connector.rows.length === 0 || connector.rows[0].open_to_riders === false) {
     return res.status(404).json({ error: 'Connector not found' });
   }
   if (connector.rows[0].status !== 'available') {
@@ -86,25 +92,63 @@ router.post('/start', asyncHandler(async (req, res) => {
     return res.status(409).json({ error: 'You already have an active charging session' });
   }
 
+  // A booking on this connector for now is used whether or not the app names it,
+  // so its hold is released and it isn't later marked a no-show.
+  if (bookingId && !isUuid(bookingId)) {
+    return res.status(400).json({ error: 'That booking can\'t be used now' });
+  }
+  const booking = (await pool.query(
+    `SELECT id, price_per_kwh_snapshot, tariff_id FROM bookings
+      WHERE user_id = $1 AND connector_id = $2 AND status = 'confirmed'
+        AND slot_start - interval '15 minutes' <= now() AND slot_end > now()
+        AND ($3::uuid IS NULL OR id = $3::uuid)
+      ORDER BY slot_start LIMIT 1`,
+    [req.user.id, connectorId, bookingId || null]
+  )).rows[0];
+  if (bookingId && !booking) {
+    return res.status(409).json({ error: 'That booking can\'t be used now' });
+  }
+
+  // The price is fixed here for the whole session: the booked price if there is
+  // one, otherwise the price in force right now.
+  const quoted = booking?.price_per_kwh_snapshot != null
+    ? { price: Number(booking.price_per_kwh_snapshot), tariffId: booking.tariff_id }
+    : await resolvePrice(pool, { connectorId }, connector.rows[0].price_per_kwh);
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const session = await client.query(
       `INSERT INTO charging_sessions
-         (user_id, booking_id, station_id, connector_id, vehicle_id, status, start_battery_pct, auto_stop_pct, battery_capacity_kwh)
-       VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8) RETURNING *`,
+         (user_id, booking_id, station_id, connector_id, vehicle_id, status, start_battery_pct, auto_stop_pct,
+          battery_capacity_kwh, price_per_kwh_snapshot, power_kw_snapshot, tariff_id, org_id)
+       VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
       [
         req.user.id,
-        bookingId || null,
+        booking?.id || null,
         stationId,
         connectorId,
         vehicleId || null,
         startPct,
         normalizedAutoStopPct,
         sessionCapacityKwh,
+        Number.isFinite(quoted.price) ? quoted.price : null,
+        connector.rows[0].power_kw ?? null,
+        quoted.tariffId,
+        connector.rows[0].org_id || null,
       ]
     );
-    await client.query("UPDATE connectors SET status = 'occupied' WHERE id = $1", [connectorId]);
+    const taken = await client.query(
+      "UPDATE connectors SET status = 'occupied' WHERE id = $1 AND status = 'available'",
+      [connectorId]
+    );
+    if (taken.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Connector is not available right now' });
+    }
+    if (booking) {
+      await client.query('UPDATE bookings SET checked_in_at = COALESCE(checked_in_at, now()) WHERE id = $1', [booking.id]);
+    }
     await client.query('COMMIT');
     res.status(201).json({ session: formatSession(session.rows[0], connector.rows[0]) });
   } catch (err) {
@@ -121,48 +165,50 @@ router.post('/start', asyncHandler(async (req, res) => {
   }
 }));
 
+const liveView = (row, stationName, charge) => ({
+  id: row.id,
+  stationId: row.station_id,
+  stationName,
+  connectorId: row.connector_id,
+  status: row.status,
+  startedAt: row.started_at,
+  powerKw: charge.powerKw,
+  pricePerKwh: charge.pricePerKwh,
+  energyKwh: Number(charge.energyKwh.toFixed(2)),
+  cost: charge.cost,
+  batteryPct: Number(charge.batteryPct.toFixed(1)),
+  startBatteryPct: row.start_battery_pct,
+  autoStopPct: row.auto_stop_pct,
+  batteryCapacityKwh: Number(row.battery_capacity_kwh),
+});
+
+const activeSessionSql = `
+  SELECT cs.*, c.power_kw, c.price_per_kwh, s.name AS station_name
+    FROM charging_sessions cs
+    JOIN connectors c ON c.id = cs.connector_id
+    JOIN stations s ON s.id = cs.station_id
+   WHERE cs.user_id = $1 AND cs.status = 'active'`;
+
 // GET /api/sessions/active
 router.get('/active', asyncHandler(async (req, res) => {
-  const { rows } = await pool.query(
-    `SELECT cs.*, c.power_kw, c.price_per_kwh, s.name AS station_name
-     FROM charging_sessions cs
-     JOIN connectors c ON c.id = cs.connector_id
-     JOIN stations s ON s.id = cs.station_id
-     WHERE cs.user_id = $1 AND cs.status = 'active'
-     LIMIT 1`,
-    [req.user.id]
-  );
+  const { rows } = await pool.query(`${activeSessionSql} LIMIT 1`, [req.user.id]);
 
   if (rows.length === 0) {
     return res.json({ session: null });
   }
 
   const row = rows[0];
-  // Simulate live energy delivered based on elapsed time * connector power.
-  const elapsedHours = (Date.now() - new Date(row.started_at).getTime()) / 3600000;
-  const energyKwh = Math.min(elapsedHours * Number(row.power_kw), 100); // cap for demo
-  const cost = energyKwh * Number(row.price_per_kwh);
-  const batteryPct = computeBatteryPct(row.start_battery_pct, energyKwh, row.battery_capacity_kwh);
-
-  // auto_stop_pct of null means "charge to 100%" — treat it the same as an
-  // explicit target of 100 so every session eventually completes.
-  const targetPct = row.auto_stop_pct ?? 100;
+  const charge = computeCharge(row);
   let autoStopBlocked = null;
-  if (batteryPct >= targetPct) {
-    // Bill only the energy needed to reach the target, not full elapsed
-    // wall-clock energy — polls can arrive long after the target was
-    // crossed (e.g. app backgrounded for hours), and billing elapsed
-    // energy in that case would overcharge the user well past their
-    // requested stop point.
-    const energyToTarget = Math.max(0, (targetPct - Number(row.start_battery_pct)) / 100) * Number(row.battery_capacity_kwh);
-    const billedKwh = Math.min(energyKwh, energyToTarget);
-    const billedCost = billedKwh * Number(row.price_per_kwh);
+  if (charge.reachedTarget) {
     const result = await finalizeSession(pool, {
       sessionId: row.id,
       userId: req.user.id,
       connectorId: row.connector_id,
-      energyKwh: billedKwh,
-      cost: Number(billedCost.toFixed(2)),
+      energyKwh: charge.energyKwh,
+      cost: charge.cost,
+      stoppedAt: charge.targetReachedAt,
+      stopReason: 'target_reached',
     });
     if (result.ok) {
       return res.json({ session: formatSession(result.session), autoStopped: true });
@@ -175,9 +221,7 @@ router.get('/active', asyncHandler(async (req, res) => {
     // Insufficient balance to auto-charge: fall through and report the
     // still-active session rather than force-stopping without payment,
     // but flag why it's stuck so the client can surface it instead of
-    // silently treating this as a normal in-progress session (cost would
-    // otherwise keep growing every poll, making it progressively less
-    // affordable with no explanation).
+    // silently treating this as a normal in-progress session.
     autoStopBlocked = {
       blockedReason: result.error,
       requiredCost: result.cost,
@@ -187,56 +231,32 @@ router.get('/active', asyncHandler(async (req, res) => {
 
   res.json({
     session: {
-      id: row.id,
-      stationId: row.station_id,
-      stationName: row.station_name,
-      connectorId: row.connector_id,
-      status: row.status,
-      startedAt: row.started_at,
-      powerKw: Number(row.power_kw),
-      pricePerKwh: Number(row.price_per_kwh),
-      energyKwh: Number(energyKwh.toFixed(2)),
-      cost: Number(cost.toFixed(2)),
-      batteryPct: Number(batteryPct.toFixed(1)),
-      startBatteryPct: row.start_battery_pct,
-      autoStopPct: row.auto_stop_pct,
-      batteryCapacityKwh: Number(row.battery_capacity_kwh),
-      ...(autoStopBlocked
-        ? {
-            autoStopBlocked: true,
-            blockedReason: autoStopBlocked.blockedReason,
-            requiredCost: autoStopBlocked.requiredCost,
-            walletBalance: autoStopBlocked.walletBalance,
-          }
-        : {}),
+      ...liveView(row, row.station_name, charge),
+      ...(autoStopBlocked ? { autoStopBlocked: true, ...autoStopBlocked } : {}),
     },
   });
 }));
 
 // POST /api/sessions/:id/stop
 router.post('/:id/stop', asyncHandler(async (req, res) => {
-  const sessionResult = await pool.query(
-    `SELECT cs.*, c.power_kw, c.price_per_kwh
-     FROM charging_sessions cs JOIN connectors c ON c.id = cs.connector_id
-     WHERE cs.id = $1 AND cs.user_id = $2 AND cs.status = 'active'`,
-    [req.params.id, req.user.id]
-  );
+  const { rows } = isUuid(req.params.id)
+    ? await pool.query(`${activeSessionSql} AND cs.id = $2`, [req.user.id, req.params.id])
+    : { rows: [] };
 
-  if (sessionResult.rows.length === 0) {
+  if (rows.length === 0) {
     return res.status(404).json({ error: 'Active session not found' });
   }
 
-  const row = sessionResult.rows[0];
-  const elapsedHours = (Date.now() - new Date(row.started_at).getTime()) / 3600000;
-  const energyKwh = Math.min(elapsedHours * Number(row.power_kw), 100);
-  const cost = Number((energyKwh * Number(row.price_per_kwh)).toFixed(2));
-
+  const row = rows[0];
+  const charge = computeCharge(row);
   const result = await finalizeSession(pool, {
     sessionId: row.id,
     userId: req.user.id,
     connectorId: row.connector_id,
-    energyKwh,
-    cost,
+    energyKwh: charge.energyKwh,
+    cost: charge.cost,
+    stopReason: 'rider_stopped',
+    stoppedBy: req.user.id,
   });
 
   if (!result.ok) {
@@ -261,53 +281,29 @@ router.patch('/:id/auto-stop', asyncHandler(async (req, res) => {
     }
   }
 
-  const { rows } = await pool.query(
-    `UPDATE charging_sessions SET auto_stop_pct = $1
-     WHERE id = $2 AND user_id = $3 AND status = 'active'
-     RETURNING *`,
-    [normalizedAutoStopPct, req.params.id, req.user.id]
-  );
-
-  if (rows.length === 0) {
+  const found = isUuid(req.params.id)
+    ? await pool.query(`${activeSessionSql} AND cs.id = $2`, [req.user.id, req.params.id])
+    : { rows: [] };
+  if (found.rows.length === 0) {
     return res.status(404).json({ error: 'Active session not found' });
   }
+  // Billing stops at the target, so a target below what has already been
+  // delivered would give that energy away.
+  const current = Math.floor(computeCharge(found.rows[0]).batteryPct);
+  if (normalizedAutoStopPct !== null && normalizedAutoStopPct < current) {
+    return res.status(400).json({ error: `The battery is already at ${current}%. Choose a higher level.` });
+  }
 
-  // Re-join connector/station and recompute live fields the same way
-  // GET /active does, rather than returning the bare updated row: the
-  // stored energy_kwh/cost columns stay 0 for an active session (this app
-  // computes them live on read), and formatSession() with no connector arg
-  // leaves stationName/powerKw/pricePerKwh undefined — which would make
-  // the active-session UI visibly regress until the next poll corrects it.
-  const row = rows[0];
-  const joined = await pool.query(
-    `SELECT c.power_kw, c.price_per_kwh, s.name AS station_name
-     FROM connectors c JOIN stations s ON s.id = c.station_id
-     WHERE c.id = $1`,
-    [row.connector_id]
+  const updated = await pool.query(
+    `UPDATE charging_sessions SET auto_stop_pct = $1
+      WHERE id = $2 AND user_id = $3 AND status = 'active' RETURNING *`,
+    [normalizedAutoStopPct, req.params.id, req.user.id]
   );
-  const connector = joined.rows[0];
-  const elapsedHours = (Date.now() - new Date(row.started_at).getTime()) / 3600000;
-  const energyKwh = Math.min(elapsedHours * Number(connector.power_kw), 100); // cap for demo
-  const cost = energyKwh * Number(connector.price_per_kwh);
-
-  res.json({
-    session: {
-      id: row.id,
-      stationId: row.station_id,
-      stationName: connector.station_name,
-      connectorId: row.connector_id,
-      status: row.status,
-      startedAt: row.started_at,
-      powerKw: Number(connector.power_kw),
-      pricePerKwh: Number(connector.price_per_kwh),
-      energyKwh: Number(energyKwh.toFixed(2)),
-      cost: Number(cost.toFixed(2)),
-      batteryPct: Number(computeBatteryPct(row.start_battery_pct, energyKwh, row.battery_capacity_kwh).toFixed(1)),
-      startBatteryPct: row.start_battery_pct,
-      autoStopPct: row.auto_stop_pct,
-      batteryCapacityKwh: Number(row.battery_capacity_kwh),
-    },
-  });
+  if (updated.rows.length === 0) {
+    return res.status(404).json({ error: 'Active session not found' });
+  }
+  const row = { ...found.rows[0], ...updated.rows[0] };
+  res.json({ session: liveView(row, row.station_name, computeCharge(row)) });
 }));
 
 // GET /api/sessions/history
@@ -333,8 +329,8 @@ function formatSession(row, connector) {
     stoppedAt: row.stopped_at,
     energyKwh: Number(row.energy_kwh),
     cost: Number(row.cost),
-    powerKw: connector ? Number(connector.power_kw) : undefined,
-    pricePerKwh: connector ? Number(connector.price_per_kwh) : undefined,
+    powerKw: connector ? Number(row.power_kw_snapshot ?? connector.power_kw) : undefined,
+    pricePerKwh: connector ? Number(row.price_per_kwh_snapshot ?? connector.price_per_kwh) : undefined,
     batteryPct: Number(computeBatteryPct(row.start_battery_pct, row.energy_kwh, row.battery_capacity_kwh).toFixed(1)),
     startBatteryPct: row.start_battery_pct,
     autoStopPct: row.auto_stop_pct,

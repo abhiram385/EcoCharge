@@ -4,6 +4,8 @@ const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { createOrder } = require('../utils/razorpayOrders');
 const { verifyPaymentSignature } = require('../utils/razorpaySignature');
+const { postJournal, toPaise } = require('../ledger/ledger');
+const { withTransaction } = require('../db/tx');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -75,33 +77,36 @@ router.post('/topup/verify', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Payment verification failed' });
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  const transaction = await withTransaction(pool, async (client) => {
+    // Two confirmations of one order can arrive together (the app resends
+    // pending ones). The journal key lets only the first credit the wallet.
+    const posted = await postJournal(client, {
+      kind: 'topup',
+      key: `topup:${orderId}`,
+      referenceType: 'payment_order',
+      referenceId: order.id,
+      entries: [
+        { account: 'gateway_clearing', debit: toPaise(order.amount) },
+        { account: 'rider_wallet', owner: req.user.id, credit: toPaise(order.amount) },
+      ],
+    });
+    if (!posted.posted) return null;
     await client.query(
       "UPDATE payment_orders SET status = 'verified', gateway_payment_id = $1, verified_at = now() WHERE id = $2",
       [paymentId, order.id]
-    );
-    const updated = await client.query(
-      'UPDATE users SET wallet_balance = wallet_balance + $1, updated_at = now() WHERE id = $2 RETURNING wallet_balance',
-      [order.amount, req.user.id]
     );
     const tx = await client.query(
       `INSERT INTO wallet_transactions (user_id, type, amount, reference)
        VALUES ($1, 'topup', $2, $3) RETURNING *`,
       [req.user.id, order.amount, paymentId]
     );
-    await client.query('COMMIT');
-    res.status(201).json({
-      balance: Number(updated.rows[0].wallet_balance),
-      transaction: formatTx(tx.rows[0]),
-    });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+    return tx.rows[0];
+  });
+
+  const userResult = await pool.query('SELECT wallet_balance FROM users WHERE id = $1', [req.user.id]);
+  const balance = Number(userResult.rows[0].wallet_balance);
+  if (!transaction) return res.json({ balance, alreadyVerified: true });
+  res.status(201).json({ balance, transaction: formatTx(transaction) });
 }));
 
 function formatTx(row) {

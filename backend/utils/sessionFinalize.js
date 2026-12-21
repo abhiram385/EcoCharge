@@ -1,24 +1,44 @@
 const { computeBatteryPct } = require('./batterySimulation');
+const { lockWallet, postSale } = require('../services/wallet');
+const { toPaise, fromPaise } = require('../ledger/ledger');
 
-async function finalizeSession(pool, { sessionId, userId, connectorId, energyKwh, cost }) {
+/// Ends a session and takes payment, exactly once.
+///
+/// With partial = true (a force stop) the session ends even if the wallet can't
+/// cover it: what can be taken is taken and the rest is recorded as unpaid.
+/// afterwards(client, session) runs inside the same transaction.
+async function finalizeSession(pool, {
+  sessionId, userId, connectorId, energyKwh, cost,
+  status = 'completed', stoppedAt = null, stopReason = null, stoppedBy = null,
+  partial = false, afterwards = null,
+}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    const balanceResult = await client.query('SELECT wallet_balance FROM users WHERE id = $1 FOR UPDATE', [
-      userId,
-    ]);
-    const balance = Number(balanceResult.rows[0].wallet_balance);
-    if (balance < cost) {
-      await client.query('ROLLBACK');
-      return { ok: false, error: 'Insufficient wallet balance. Please top up.', cost, balance };
+    const wallet = await lockWallet(client, userId, { exceptSessionId: sessionId });
+    const costPaise = toPaise(cost);
+    let chargePaise = costPaise;
+    if (wallet.spendable < costPaise) {
+      if (!partial) {
+        await client.query('ROLLBACK');
+        return {
+          ok: false,
+          error: 'Insufficient wallet balance. Please top up.',
+          cost,
+          balance: Math.max(0, wallet.spendable) / 100,
+        };
+      }
+      chargePaise = Math.max(0, wallet.spendable);
     }
 
     const updatedSession = await client.query(
       `UPDATE charging_sessions
-       SET status = 'completed', stopped_at = now(), energy_kwh = $1, cost = $2
-       WHERE id = $3 AND status = 'active' RETURNING *`,
-      [energyKwh.toFixed(3), cost, sessionId]
+       SET status = $1, stopped_at = COALESCE($2, now()), energy_kwh = $3, cost = $4,
+           unpaid_amount = $5, stop_reason = $6, stopped_by = $7
+       WHERE id = $8 AND status = 'active' RETURNING *`,
+      [status, stoppedAt, energyKwh.toFixed(3), fromPaise(chargePaise),
+        fromPaise(costPaise - chargePaise), stopReason, stoppedBy, sessionId]
     );
 
     if (updatedSession.rows.length === 0) {
@@ -27,30 +47,40 @@ async function finalizeSession(pool, { sessionId, userId, connectorId, energyKwh
       await client.query('ROLLBACK');
       return { ok: false, error: 'Session already finalized', alreadyFinalized: true };
     }
+    const session = updatedSession.rows[0];
 
-    await client.query('UPDATE users SET wallet_balance = wallet_balance - $1, updated_at = now() WHERE id = $2', [
-      cost,
+    await postSale(client, {
       userId,
-    ]);
+      paise: chargePaise,
+      orgId: session.org_id || null,
+      stationId: session.station_id || null,
+      key: `session:${sessionId}`,
+      referenceType: 'session',
+      referenceId: sessionId,
+      walletType: 'charge_debit',
+      reference: 'charging_session',
+      sessionId,
+    });
 
-    await client.query(
-      `INSERT INTO wallet_transactions (user_id, type, amount, reference, session_id)
-       VALUES ($1, 'charge_debit', $2, 'charging_session', $3)`,
-      [userId, cost, sessionId]
-    );
-
-    await client.query("UPDATE connectors SET status = 'available' WHERE id = $1", [connectorId]);
-
-    const finishedSession = updatedSession.rows[0];
-    if (finishedSession.vehicle_id) {
-      const finalPct = Math.round(
-        computeBatteryPct(finishedSession.start_battery_pct, finishedSession.energy_kwh, finishedSession.battery_capacity_kwh)
+    await client.query("UPDATE connectors SET status = 'available' WHERE id = $1 AND status = 'occupied'", [connectorId]);
+    if (session.booking_id) {
+      await client.query(
+        `UPDATE bookings SET status = 'completed', hold_amount = 0 WHERE id = $1 AND status = 'confirmed'`,
+        [session.booking_id]
       );
-      await client.query('UPDATE vehicles SET battery_level_pct = $1 WHERE id = $2', [finalPct, finishedSession.vehicle_id]);
     }
 
+    if (session.vehicle_id) {
+      const finalPct = Math.round(
+        computeBatteryPct(session.start_battery_pct, session.energy_kwh, session.battery_capacity_kwh)
+      );
+      await client.query('UPDATE vehicles SET battery_level_pct = $1 WHERE id = $2', [finalPct, session.vehicle_id]);
+    }
+
+    if (afterwards) await afterwards(client, session);
+
     await client.query('COMMIT');
-    return { ok: true, session: updatedSession.rows[0] };
+    return { ok: true, session };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
