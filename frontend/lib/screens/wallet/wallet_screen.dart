@@ -72,6 +72,11 @@ class _WalletScreenState extends State<WalletScreen> with ReloadOnReconnect {
                       '₹${wallet.balance.toStringAsFixed(2)}',
                       style: GoogleFonts.baloo2(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800),
                     ),
+                    if (wallet.heldForBookings > 0)
+                      Text(
+                        '₹${wallet.heldForBookings.toStringAsFixed(2)} of this is held for bookings',
+                        style: GoogleFonts.nunitoSans(color: Colors.white70, fontWeight: FontWeight.w600, fontSize: 12.5),
+                      ),
                     const SizedBox(height: 18),
                     EnergyOrbButton(
                       label: 'Add money',
@@ -138,6 +143,10 @@ class _WalletScreenState extends State<WalletScreen> with ReloadOnReconnect {
         return 'Charging session';
       case 'refund':
         return 'Refund';
+      case 'battery_swap':
+        return 'Battery swap';
+      case 'no_show_fee':
+        return 'Missed booking fee';
       default:
         return type;
     }

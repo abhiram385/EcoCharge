@@ -9,6 +9,7 @@ class WalletProvider extends ChangeNotifier {
   final Razorpay _razorpay = Razorpay();
 
   double balance = 0;
+  double heldForBookings = 0;
   List<WalletTransaction> transactions = [];
   bool isLoading = false;
   String? error;
@@ -25,6 +26,7 @@ class WalletProvider extends ChangeNotifier {
   /// Forgets the signed-in user's wallet.
   void reset() {
     balance = 0;
+    heldForBookings = 0;
     transactions = [];
     error = null;
     notifyListeners();
@@ -37,6 +39,7 @@ class WalletProvider extends ChangeNotifier {
       await _api.confirmPendingTopups();
       final data = await _api.getWallet();
       balance = (data['balance'] as num).toDouble();
+      heldForBookings = (data['heldForBookings'] as num?)?.toDouble() ?? 0;
       transactions =
           (data['transactions'] as List).map((t) => WalletTransaction.fromJson(t)).toList();
     } catch (e) {

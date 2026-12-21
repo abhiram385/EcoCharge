@@ -91,3 +91,15 @@ outlets only; partner mode in the app (home, outlets, team, staff approvals) and
 a rider notifications screen. An isolation test walks every partner route.
 
 **Next:** live operations, booking holds and no-shows, tariffs, pack inventory.
+
+### Phase 2 — shipped
+
+Live view (rider shown as first name, last 4 digits, model and plate) with
+force-stop; booking holds, price snapshot, QR check-in, automatic and manual
+no-show; owner tariffs and manager proposals on Indian hour boundaries with
+off-peak bands; battery packs tracked one by one with scanning, quarantine, the
+permanent stolen block and low-stock alerts. Cancelling or arriving after the
+check-in window counts as a no-show even if the sweep has not run yet.
+
+**Next:** refunds, payouts through Razorpay Route (test mode), earnings,
+statements, exports and invoices.

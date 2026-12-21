@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { lockWallet, postSale } = require('../services/wallet');
 const { resolvePrice } = require('../services/pricing');
+const { exchange, lastPackOut, lockPackTypes } = require('../services/inventory');
 const { visible } = require('../services/visibility');
 const { toPaise, fromPaise } = require('../ledger/ledger');
 
@@ -54,6 +55,10 @@ router.get('/:id', asyncHandler(async (req, res) => {
     [id]
   );
 
+  for (const row of packsResult.rows) {
+    row.price_per_swap = (await resolvePrice(pool, { swapPackId: row.id }, row.price_per_swap)).price;
+  }
+
   res.json({
     swapPoint: formatSwapPoint(pointResult.rows[0]),
     packs: packsResult.rows.map(formatPack),
@@ -74,9 +79,13 @@ router.post('/:id/redeem', asyncHandler(async (req, res) => {
   try {
     await client.query('BEGIN');
 
+    // The pack bought and the pack coming back may be different types; lock
+    // both together, in one order, so two swaps can't deadlock.
+    const last = vehicleId ? await lastPackOut(client, req.user.id, vehicleId) : null;
+    await lockPackTypes(client, [packId, last?.swap_pack_id]);
     const packResult = await client.query(
       `SELECT p.*, sp.org_id FROM swap_packs p JOIN swap_points sp ON sp.id = p.swap_point_id
-        WHERE p.id = $1 AND p.swap_point_id = $2 AND ${visible('sp')} FOR UPDATE OF p`,
+        WHERE p.id = $1 AND p.swap_point_id = $2 AND ${visible('sp')}`,
       [packId, req.params.id]
     );
     if (packResult.rows.length === 0) {
@@ -111,14 +120,18 @@ router.post('/:id/redeem', asyncHandler(async (req, res) => {
       }
     }
 
-    await client.query(
-      'UPDATE swap_packs SET available_count = available_count - 1 WHERE id = $1',
-      [packId]
-    );
+    const traded = await exchange(client, { packType: pack, userId: req.user.id, last });
+    if (!traded) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'No packs currently available at this point' });
+    }
+
     const tx = await client.query(
-      `INSERT INTO swap_transactions (user_id, swap_point_id, pack_id, vehicle_id, cost, org_id, price_snapshot)
-       VALUES ($1, $2, $3, $4, $5, $6, $5) RETURNING *`,
-      [req.user.id, req.params.id, packId, vehicleId || null, fromPaise(toPaise(price)), pack.org_id]
+      `INSERT INTO swap_transactions
+         (user_id, swap_point_id, pack_id, vehicle_id, cost, org_id, price_snapshot, pack_out_id, pack_in_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $5, $7, $8) RETURNING *`,
+      [req.user.id, req.params.id, packId, vehicleId || null, fromPaise(toPaise(price)), pack.org_id,
+        traded.outId, traded.inId]
     );
 
     await postSale(client, {

@@ -3,8 +3,12 @@ import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../partner_api.dart';
 import '../partner_provider.dart';
+import 'live_screen.dart';
+import 'outlet_picker.dart';
 import 'outlets_screen.dart';
 import 'partner_ui.dart';
+import 'stock_screen.dart';
+import 'tariffs_screen.dart';
 import 'team_screen.dart';
 
 /// One entry on the partner home, shown only if the role allows [action].
@@ -18,6 +22,21 @@ class PartnerSection {
 }
 
 final partnerSections = <PartnerSection>[
+  PartnerSection(
+      'live.view',
+      Icons.sensors_rounded,
+      'Live operations',
+      'Sessions, bookings and check-in',
+      () => OutletPicker(
+          title: 'Live operations', kind: 'stations', open: (id, name) => LiveScreen(stationId: id, name: name))),
+  PartnerSection(
+      'inventory.view',
+      Icons.battery_charging_full_rounded,
+      'Swap stock',
+      'Battery packs and scanning',
+      () => OutletPicker(
+          title: 'Swap stock', kind: 'swap-points', open: (id, name) => StockScreen(swapPointId: id, name: name))),
+  PartnerSection('tariff.view', Icons.sell_rounded, 'Prices', 'Tariffs and off-peak times', () => const TariffsScreen()),
   PartnerSection('outlet.read', Icons.storefront_rounded, 'Outlets', 'Stations, swap points and connectors',
       () => const OutletsScreen()),
   PartnerSection('team.read', Icons.group_rounded, 'Team', 'Managers and the outlets they run', () => const TeamScreen()),

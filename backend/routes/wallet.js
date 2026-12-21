@@ -17,8 +17,13 @@ router.get('/', asyncHandler(async (req, res) => {
     'SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
     [req.user.id]
   );
+  const held = await pool.query(
+    'SELECT COALESCE(SUM(hold_amount), 0) AS held FROM bookings WHERE user_id = $1 AND hold_amount > 0',
+    [req.user.id]
+  );
   res.json({
     balance: Number(userResult.rows[0].wallet_balance),
+    heldForBookings: Number(held.rows[0].held),
     transactions: txResult.rows.map(formatTx),
   });
 }));

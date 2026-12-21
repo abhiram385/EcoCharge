@@ -5,6 +5,7 @@ const { asyncHandler } = require('../../middleware/asyncHandler');
 const { authorize, on } = require('../../auth/permissions');
 const { audit } = require('../../services/audit');
 const { notify } = require('../../services/notify');
+const { resolvePrice } = require('../../services/pricing');
 const { text, number, date } = require('../../utils/validate');
 const { HttpError } = require('../../utils/httpError');
 
@@ -102,6 +103,11 @@ for (const [path, kind] of Object.entries(KINDS)) {
         : 'SELECT * FROM swap_packs WHERE swap_point_id = ANY($1) ORDER BY pack_type, id',
       [ids]
     );
+    for (const item of equipment.rows) {
+      const field = isStation ? 'price_per_kwh' : 'price_per_swap';
+      const target = isStation ? { connectorId: item.id } : { swapPackId: item.id };
+      item[field] = (await resolvePrice(pool, target, item[field])).price;
+    }
     const outlets = rows.map((row) => ({
       ...formatOutlet(row),
       ...(isStation

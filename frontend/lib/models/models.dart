@@ -74,6 +74,8 @@ class Booking {
   final DateTime slotStart;
   final DateTime slotEnd;
   final String status; // confirmed, cancelled, completed, no_show
+  final double holdAmount;
+  final DateTime? checkedInAt;
 
   Booking({
     required this.id,
@@ -85,6 +87,8 @@ class Booking {
     required this.slotStart,
     required this.slotEnd,
     required this.status,
+    this.holdAmount = 0,
+    this.checkedInAt,
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
@@ -98,6 +102,8 @@ class Booking {
       slotStart: DateTime.parse(json['slotStart']),
       slotEnd: DateTime.parse(json['slotEnd']),
       status: json['status'],
+      holdAmount: (json['holdAmount'] as num?)?.toDouble() ?? 0,
+      checkedInAt: json['checkedInAt'] == null ? null : DateTime.parse(json['checkedInAt']).toLocal(),
     );
   }
 }

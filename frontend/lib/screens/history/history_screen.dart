@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import '../../partner/screens/live_screen.dart' show bookingCodePrefix;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -248,8 +250,12 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
                 child: const Icon(Icons.event_available_rounded, color: Colors.white),
               ),
               title: Text(b.stationName, style: GoogleFonts.nunitoSans(fontWeight: FontWeight.w700)),
+              // Tapping a live booking shows the code the station scans.
+              onTap: b.status == 'confirmed' ? () => _showCheckInCode(b) : null,
               subtitle: Text(
-                '${DateFormat('MMM d, h:mm a').format(b.slotStart)} – ${DateFormat('h:mm a').format(b.slotEnd)}',
+                '${DateFormat('MMM d, h:mm a').format(b.slotStart)} – ${DateFormat('h:mm a').format(b.slotEnd)}'
+                '${b.status != 'confirmed' ? '' : b.checkedInAt != null ? '\nChecked in' : '\nTap for your check-in code'}'
+                '${b.holdAmount > 0 ? ' · ₹${b.holdAmount.toStringAsFixed(0)} held' : ''}',
                 style: GoogleFonts.nunitoSans(fontSize: 12.5),
               ),
               trailing: Container(
@@ -263,6 +269,25 @@ class _HistoryScreenState extends State<HistoryScreen> with SingleTickerProvider
       },
     );
   }
+
+  void _showCheckInCode(Booking b) => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(b.stationName),
+          content: SizedBox(
+            width: 240,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                color: Colors.white,
+                child: QrImageView(data: '$bookingCodePrefix${b.id}', size: 220),
+              ),
+              const SizedBox(height: 8),
+              const Text('Show this at the station within 15 minutes of your slot.', textAlign: TextAlign.center),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        ),
+      );
 
   Widget _empty(String message, IconData icon) {
     return ListView(

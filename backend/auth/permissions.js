@@ -171,7 +171,8 @@ async function check(db, user, action, target) {
 /// Express middleware. `resource(req)` returns { type, id }; see on().
 function authorize(action, resource) {
   return (req, res, next) => {
-    check(pool, req.user, action, resource ? resource(req) : null)
+    Promise.resolve(resource ? resource(req) : null)
+      .then((target) => check(pool, req.user, action, target))
       .then((access) => {
         req.access = access;
         next();

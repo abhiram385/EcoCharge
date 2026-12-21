@@ -365,7 +365,7 @@ class _FormSheetState extends State<_FormSheet> {
         );
       case FieldType.choice:
         return DropdownButtonFormField<String>(
-          value: _other[f.key] as String?,
+          initialValue: _other[f.key] as String?,
           isExpanded: true,
           decoration: InputDecoration(labelText: f.label),
           items: [

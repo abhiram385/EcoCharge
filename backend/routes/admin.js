@@ -9,6 +9,8 @@ const { audit } = require('../services/audit');
 const { notifyOutletTeam } = require('../services/notify');
 const { formatOrg } = require('./partner/orgs');
 const { formatOutlet, KINDS } = require('./partner/outlets');
+const { formatPack } = require('./partner/operations');
+const inventory = require('../services/inventory');
 const { text } = require('../utils/validate');
 const { HttpError, isUuid } = require('../utils/httpError');
 
@@ -108,5 +110,34 @@ router.post('/outlets/:id/approve', asyncHandler((req, res) => reviewOutlet(req,
 // POST /api/admin/outlets/:id/reject { reason } — back to draft
 router.post('/outlets/:id/reject', asyncHandler((req, res) =>
   reviewOutlet(req, res, { status: 'draft', reason: text(req.body.reason, 'reason') })));
+
+// GET /api/admin/packs?serial=
+router.get('/packs', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT * FROM packs WHERE ($1::text IS NULL AND flagged_stolen) OR serial = $1 ORDER BY serial LIMIT 200',
+    [req.query.serial || null]
+  );
+  res.json({ packs: rows.map(formatPack) });
+}));
+
+// POST /api/admin/packs/:id/flag-stolen — permanent.
+router.post('/packs/:id/flag-stolen', asyncHandler(async (req, res) => {
+  if (!isUuid(req.params.id)) throw new HttpError(404, 'Not found');
+  const pack = await withTransaction(pool, async (client) => {
+    const flagged = await inventory.flagStolen(client, req.params.id, req.user.id);
+    const point = (await client.query('SELECT org_id, name FROM swap_points WHERE id = $1', [flagged.swap_point_id])).rows[0];
+    await audit(client, {
+      actor: req.user.id, orgId: point.org_id, action: 'pack.flag_stolen', entity: 'pack', entityId: flagged.id,
+      after: formatPack(flagged),
+    });
+    if (point.org_id) {
+      await notifyOutletTeam(client, { orgId: point.org_id, swapPointId: flagged.swap_point_id }, {
+        kind: 'stolen', title: 'Stolen pack', body: `Pack ${flagged.serial} is flagged stolen. Do not hand it out.`,
+      });
+    }
+    return flagged;
+  });
+  res.json({ pack: formatPack(pack) });
+}));
 
 module.exports = router;

@@ -3,6 +3,7 @@ const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { visible } = require('../services/visibility');
+const { resolvePrice } = require('../services/pricing');
 
 const router = express.Router();
 
@@ -52,6 +53,11 @@ router.get('/:id', requireAuth, asyncHandler(async (req, res) => {
     'SELECT * FROM connectors WHERE station_id = $1 ORDER BY connector_type',
     [id]
   );
+
+  // Show the price a session started now would be charged.
+  for (const row of connectorsResult.rows) {
+    row.price_per_kwh = (await resolvePrice(pool, { connectorId: row.id }, row.price_per_kwh)).price;
+  }
 
   res.json({
     station: formatStation(stationResult.rows[0]),

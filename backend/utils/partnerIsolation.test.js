@@ -5,7 +5,7 @@ const pool = useDb();
 const request = require('supertest');
 const app = require('../app');
 const partner = require('../routes/partner');
-const { createOrg } = require('../testing/fixtures');
+const { createOrg, createRider } = require('../testing/fixtures');
 
 // Endpoints that name no organisation's resource.
 const UNSCOPED = ['GET /me', 'POST /apply'];
@@ -31,6 +31,16 @@ const CASES = {
   'POST /connectors': (b) => ['/connectors', { stationId: b.station.id }],
   'PATCH /connectors/:id': (b) => [`/connectors/${b.connector.id}`, { powerKw: 10 }],
   'POST /connectors/:id/status': (b) => [`/connectors/${b.connector.id}/status`, { status: 'offline' }],
+  'GET /stations/:id/live': (b) => [`/stations/${b.station.id}/live`],
+  'POST /sessions/:id/force-stop': (b) => [`/sessions/${b.session}/force-stop`, { reason: 'x' }],
+  'POST /bookings/:id/check-in': (b) => [`/bookings/${b.booking}/check-in`],
+  'POST /bookings/:id/no-show': (b) => [`/bookings/${b.booking}/no-show`],
+  'GET /swap-points/:id/inventory': (b) => [`/swap-points/${b.swapPoint.id}/inventory`],
+  'POST /packs/scan': (b) => ['/packs/scan', { serial: b.serial, action: 'quarantine', swapPointId: b.swapPoint.id }],
+  'GET /tariffs': (b) => [`/tariffs?orgId=${b.org.id}`],
+  'POST /tariffs': (b) => ['/tariffs', { connectorId: b.connector.id, price: 25 }],
+  'POST /tariffs/:id/approve': (b) => [`/tariffs/${b.tariff}/approve`],
+  'POST /tariffs/:id/reject': (b) => [`/tariffs/${b.tariff}/reject`],
 };
 
 function routesOf(router) {
@@ -51,6 +61,23 @@ beforeAll(async () => {
     "INSERT INTO org_members (org_id, invited_phone, role) VALUES ($1, '+919876599999', 'retail_manager') RETURNING *",
     [b.org.id]
   )).rows[0];
+
+  const rider = await createRider(pool);
+  const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
+  b.booking = (await one(
+    `INSERT INTO bookings (user_id, station_id, connector_id, slot_start, slot_end, hold_amount)
+     VALUES ($1, $2, $3, now(), now() + interval '1 hour', 50) RETURNING id`,
+    [rider.user.id, b.station.id, b.connector.id]
+  )).id;
+  b.session = (await one(
+    'INSERT INTO charging_sessions (user_id, station_id, connector_id) VALUES ($1, $2, $3) RETURNING id',
+    [rider.user.id, b.station.id, b.connector.id]
+  )).id;
+  b.serial = (await one('SELECT serial FROM packs WHERE swap_point_id = $1 LIMIT 1', [b.swapPoint.id])).serial;
+  b.tariff = (await one(
+    `INSERT INTO tariffs (connector_id, price, effective_at) VALUES ($1, 22, now() + interval '2 hours') RETURNING id`,
+    [b.connector.id]
+  )).id;
 });
 
 test('every partner endpoint is covered here', () => {
@@ -74,8 +101,10 @@ test("none of that changed B's records", async () => {
             (SELECT count(*)::int FROM org_members WHERE org_id = $1 AND status <> 'removed') AS members,
             (SELECT name FROM stations WHERE id = $2) AS station,
             (SELECT status FROM connectors WHERE id = $3) AS connector,
+            (SELECT count(*)::int FROM packs WHERE state = 'quarantined') AS quarantined,
+            (SELECT status FROM charging_sessions WHERE station_id = $2) AS session,
             (SELECT count(*)::int FROM audit_log WHERE org_id = $1) AS audited`,
     [b.org.id, b.station.id, b.connector.id]
   );
-  expect(rows[0]).toEqual({ org: 'Org B', members: 3, station: 'B Station', connector: 'available', audited: 0 });
+  expect(rows[0]).toEqual({ org: 'Org B', members: 3, station: 'B Station', connector: 'available', quarantined: 0, session: 'active', audited: 0 });
 });

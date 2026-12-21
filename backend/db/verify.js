@@ -8,6 +8,7 @@ const EXPECTED_CONSTRAINTS = [
   ['connectors_status_valid', 'Connector status locked to valid values'],
   ['wallet_transactions_type_valid', 'Wallet transaction type locked to valid values'],
   ['users_wallet_balance_non_negative', 'Wallet balance can never go negative'],
+  ['ledger_entries_one_side', 'Each ledger line is a debit or a credit'],
 ];
 
 const EXPECTED_INDEXES = [

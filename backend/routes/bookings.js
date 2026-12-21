@@ -4,6 +4,12 @@ const { requireAuth } = require('../middleware/auth');
 const { checkVehicleConnectorCompatible } = require('../utils/vehicleCompat');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { visible } = require('../services/visibility');
+const { withTransaction } = require('../db/tx');
+const { lockWallet } = require('../services/wallet');
+const { resolvePrice } = require('../services/pricing');
+const { holdFor, cancelByRider } = require('../services/bookings');
+const { toPaise } = require('../ledger/ledger');
+const { HttpError } = require('../utils/httpError');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -16,8 +22,15 @@ router.post('/', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'stationId, connectorId, slotStart, slotEnd are required' });
   }
 
+  const from = new Date(slotStart);
+  const to = new Date(slotEnd);
+  if (!(from < to) || !(to > new Date())) {
+    return res.status(400).json({ error: 'Choose a slot that ends after it starts and is not already over' });
+  }
+
   const connector = await pool.query(
-    `SELECT c.* FROM connectors c JOIN stations s ON s.id = c.station_id
+    `SELECT c.*, o.booking_hold_amount FROM connectors c JOIN stations s ON s.id = c.station_id
+       LEFT JOIN retailer_orgs o ON o.id = s.org_id
       WHERE c.id = $1 AND c.station_id = $2 AND ${visible('s')}`,
     [connectorId, stationId]
   );
@@ -52,16 +65,30 @@ router.post('/', asyncHandler(async (req, res) => {
     return res.status(409).json({ error: 'This slot is already booked. Please choose another time.' });
   }
 
+  // The price for the slot is fixed now; later changes don't touch it.
+  const quoted = await resolvePrice(pool, { connectorId }, connector.rows[0].price_per_kwh, from);
+  const hold = holdFor(connector.rows[0].booking_hold_amount);
+
   // The overlap SELECT above is a fast-path check; the DB-level exclusion
   // constraint (bookings_no_overlap) is what actually closes the race
   // against a concurrent request for the same slot.
-  let rows;
+  let booking;
   try {
-    ({ rows } = await pool.query(
-      `INSERT INTO bookings (user_id, station_id, connector_id, vehicle_id, slot_start, slot_end)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [req.user.id, stationId, connectorId, vehicleId || null, slotStart, slotEnd]
-    ));
+    booking = await withTransaction(pool, async (client) => {
+      const wallet = await lockWallet(client, req.user.id);
+      if (wallet.spendable < toPaise(hold)) {
+        throw new HttpError(402, `Booking holds ₹${hold} in your wallet. Please top up.`, {
+          holdAmount: hold, balance: Math.max(0, wallet.spendable) / 100,
+        });
+      }
+      const { rows } = await client.query(
+        `INSERT INTO bookings
+           (user_id, station_id, connector_id, vehicle_id, slot_start, slot_end, hold_amount, price_per_kwh_snapshot, tariff_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+        [req.user.id, stationId, connectorId, vehicleId || null, from, to, hold, quoted.price, quoted.tariffId]
+      );
+      return rows[0];
+    });
   } catch (err) {
     if (err.code === '23P01') {
       // exclusion_violation
@@ -70,7 +97,7 @@ router.post('/', asyncHandler(async (req, res) => {
     throw err;
   }
 
-  res.status(201).json({ booking: formatBooking(rows[0]) });
+  res.status(201).json({ booking: formatBooking(booking) });
 }));
 
 // GET /api/bookings  (current user's bookings, upcoming + past)
@@ -87,16 +114,14 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // POST /api/bookings/:id/cancel
 router.post('/:id/cancel', asyncHandler(async (req, res) => {
-  const { rows } = await pool.query(
-    `UPDATE bookings SET status = 'cancelled'
-     WHERE id = $1 AND user_id = $2 AND status = 'confirmed'
-     RETURNING *`,
-    [req.params.id, req.user.id]
-  );
-  if (rows.length === 0) {
+  const booking = await cancelByRider(pool, req.params.id, req.user.id);
+  if (!booking) {
     return res.status(404).json({ error: 'Booking not found or cannot be cancelled' });
   }
-  res.json({ booking: formatBooking(rows[0]) });
+  if (booking.status === 'no_show') {
+    return res.status(409).json({ error: 'This slot was already missed, so it can no longer be cancelled' });
+  }
+  res.json({ booking: formatBooking(booking) });
 }));
 
 function formatBooking(row) {
@@ -110,6 +135,9 @@ function formatBooking(row) {
     slotStart: row.slot_start,
     slotEnd: row.slot_end,
     status: row.status,
+    holdAmount: row.hold_amount == null ? 0 : Number(row.hold_amount),
+    pricePerKwh: row.price_per_kwh_snapshot == null ? undefined : Number(row.price_per_kwh_snapshot),
+    checkedInAt: row.checked_in_at,
   };
 }
 

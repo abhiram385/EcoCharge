@@ -101,6 +101,7 @@ router.post('/start', asyncHandler(async (req, res) => {
     `SELECT id, price_per_kwh_snapshot, tariff_id FROM bookings
       WHERE user_id = $1 AND connector_id = $2 AND status = 'confirmed'
         AND slot_start - interval '15 minutes' <= now() AND slot_end > now()
+        AND (hold_amount IS NULL OR checked_in_at IS NOT NULL OR slot_start + interval '15 minutes' > now())
         AND ($3::uuid IS NULL OR id = $3::uuid)
       ORDER BY slot_start LIMIT 1`,
     [req.user.id, connectorId, bookingId || null]
