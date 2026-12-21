@@ -9,6 +9,9 @@ import 'live_screen.dart';
 import 'outlet_picker.dart';
 import 'outlets_screen.dart';
 import 'partner_ui.dart';
+import 'reports_screen.dart';
+import 'service_screens.dart';
+import 'settings_screen.dart';
 import 'stock_screen.dart';
 import 'tariffs_screen.dart';
 import 'team_screen.dart';
@@ -43,6 +46,15 @@ final partnerSections = <PartnerSection>[
       () => const OutletsScreen()),
   PartnerSection('earnings.read', Icons.currency_rupee_rounded, 'Money', 'Earnings, payouts, statements and invoices',
       () => const EarningsScreen()),
+  PartnerSection('reports.read', Icons.bar_chart_rounded, 'Reports', 'Busy hours, energy, swaps and outlet comparison',
+      () => const ReportsScreen()),
+  PartnerSection('incident.read', Icons.flag_rounded, 'Reported problems', 'What riders have flagged',
+      () => const IncidentsScreen()),
+  PartnerSection('review.read', Icons.star_rounded, 'Reviews', 'Read and reply', () => const ReviewsScreen()),
+  PartnerSection('ticket.read', Icons.support_agent_rounded, 'Service desk', 'Tickets riders have sent you',
+      () => const DeskQueueScreen()),
+  PartnerSection('org.update', Icons.tune_rounded, 'Business settings', 'Profile, refund limits and booking rules',
+      () => const SettingsScreen()),
   PartnerSection('audit.read', Icons.history_edu_rounded, 'Activity log', 'Who changed what', () => const AuditScreen()),
   PartnerSection('team.read', Icons.group_rounded, 'Team', 'Managers and the outlets they run', () => const TeamScreen()),
 ];

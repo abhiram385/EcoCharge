@@ -1,3 +1,4 @@
+import '../models/outlet_info.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
@@ -53,7 +54,7 @@ class SwapPointCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        _pill(Icons.star_rounded, point.rating.toStringAsFixed(1), AppColors.sunGlow, AppColors.sunPale),
+                        _pill(Icons.star_rounded, ratingLabel(point.rating), AppColors.sunGlow, AppColors.sunPale),
                         const SizedBox(width: 8),
                         if (point.distanceKm != null)
                           _pill(Icons.near_me_rounded, '${point.distanceKm} km', AppColors.deepAzure, AppColors.chromeMist),

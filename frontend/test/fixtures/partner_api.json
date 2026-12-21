@@ -1,0 +1,676 @@
+{
+ "/api/partner/me": {
+  "memberships": [
+   {
+    "id": "93c4ee1e-2445-4b5a-9352-f56337e3f2fd",
+    "orgId": "de698e08-5527-4846-9ad2-119bf578255d",
+    "orgName": "Org Demo",
+    "orgStatus": "active",
+    "orgStatusReason": null,
+    "role": "retailer",
+    "status": "active",
+    "can": [
+     "org.read",
+     "org.viewFinancials",
+     "org.update",
+     "org.payoutAccount",
+     "team.read",
+     "team.manage",
+     "outlet.read",
+     "outlet.create",
+     "outlet.update",
+     "outlet.locate",
+     "outlet.submit",
+     "equipment.add",
+     "connector.update",
+     "connector.status",
+     "live.view",
+     "session.forceStop",
+     "booking.manage",
+     "inventory.view",
+     "inventory.manage",
+     "tariff.view",
+     "tariff.propose",
+     "tariff.set",
+     "refund.create",
+     "refund.unlimited",
+     "refund.list",
+     "earnings.read",
+     "statements.read",
+     "audit.read",
+     "reports.read",
+     "incident.read",
+     "incident.update",
+     "review.read",
+     "review.reply",
+     "ticket.read",
+     "ticket.update"
+    ],
+    "outlets": {
+     "stationIds": [],
+     "swapPointIds": []
+    }
+   }
+  ],
+  "isAdmin": false
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d": {
+  "org": {
+   "id": "de698e08-5527-4846-9ad2-119bf578255d",
+   "legalName": "Org Demo",
+   "displayName": "Org Demo",
+   "gstNumber": null,
+   "address": null,
+   "outletKinds": [
+    "charging",
+    "swap",
+    "service_desk"
+   ],
+   "status": "active",
+   "statusReason": null,
+   "managerRefundCapTxn": 200,
+   "managerRefundCapDay": 1000,
+   "noShowFee": 0,
+   "bookingHoldAmount": null,
+   "commissionBps": 1000,
+   "razorpayLinkedAccountId": "acc_test_Demo",
+   "payoutsOnHold": false
+  }
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/members": {
+  "members": [
+   {
+    "id": "93c4ee1e-2445-4b5a-9352-f56337e3f2fd",
+    "name": "Demo Owner",
+    "phone": "+919810000001",
+    "role": "retailer",
+    "status": "active",
+    "joinedAt": "2026-12-21T06:25:37.034Z",
+    "outlets": {
+     "stationIds": [],
+     "swapPointIds": []
+    }
+   },
+   {
+    "id": "55999257-0698-4755-9dda-ff2b126b79e1",
+    "name": "Demo Manager",
+    "phone": "+919810000002",
+    "role": "retail_manager",
+    "status": "active",
+    "joinedAt": "2026-12-21T06:25:37.036Z",
+    "outlets": {
+     "stationIds": [
+      "b32e2559-5134-4193-b323-112e3424000c"
+     ],
+     "swapPointIds": [
+      "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6"
+     ]
+    }
+   }
+  ]
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/stations": {
+  "outlets": [
+   {
+    "id": "b32e2559-5134-4193-b323-112e3424000c",
+    "orgId": "de698e08-5527-4846-9ad2-119bf578255d",
+    "name": "Demo Station",
+    "address": "Road 1",
+    "city": "Hyderabad",
+    "latitude": 17.4,
+    "longitude": 78.4,
+    "status": "live",
+    "isOpen24h": true,
+    "openingHours": null,
+    "amenities": [],
+    "connectors": [
+     {
+      "id": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+      "stationId": "b32e2559-5134-4193-b323-112e3424000c",
+      "connectorType": "CCS2",
+      "powerKw": 50,
+      "pricePerKwh": 20,
+      "status": "occupied",
+      "statusReason": null,
+      "statusUntil": null
+     }
+    ]
+   }
+  ]
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/swap-points": {
+  "outlets": [
+   {
+    "id": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+    "orgId": "de698e08-5527-4846-9ad2-119bf578255d",
+    "name": "Test Swap",
+    "address": "Road 2",
+    "city": "Hyderabad",
+    "latitude": 17.41,
+    "longitude": 78.41,
+    "status": "live",
+    "isOpen24h": true,
+    "openingHours": null,
+    "amenities": [],
+    "packTypes": [
+     {
+      "id": "76ae2335-7a6b-4687-97f0-a15051584478",
+      "swapPointId": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+      "packType": "Type2",
+      "capacityKwh": 3.5,
+      "pricePerSwap": 150,
+      "availableCount": 2,
+      "totalCount": 3
+     }
+    ]
+   }
+  ]
+ },
+ "/api/partner/stations/b32e2559-5134-4193-b323-112e3424000c/live": {
+  "station": {
+   "id": "b32e2559-5134-4193-b323-112e3424000c",
+   "name": "Demo Station"
+  },
+  "takingsToday": 500,
+  "connectors": [
+   {
+    "id": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+    "stationId": "b32e2559-5134-4193-b323-112e3424000c",
+    "connectorType": "CCS2",
+    "powerKw": 50,
+    "pricePerKwh": 20,
+    "status": "occupied",
+    "statusReason": null,
+    "statusUntil": null,
+    "session": {
+     "id": "59c4b440-b9ce-4bad-9b6d-f5f3821af8b5",
+     "startedAt": "2026-12-21T06:25:37.225Z",
+     "energyKwh": 0,
+     "cost": 0.02,
+     "batteryPct": 20,
+     "targetPct": 100,
+     "rider": {
+      "firstName": "Ravi",
+      "phoneLast4": "0004",
+      "vehicle": {
+       "model": "Tata Nexon",
+       "plate": "TS 09 AB 1234"
+      }
+     }
+    }
+   }
+  ],
+  "bookings": [
+   {
+    "id": "b51bb657-061e-44a0-93ca-d3f08fa0a4ea",
+    "connectorId": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+    "slotStart": "2026-12-21T09:25:37.228Z",
+    "slotEnd": "2026-12-21T10:25:37.228Z",
+    "checkedInAt": null,
+    "canCheckIn": false,
+    "canMarkNoShow": false,
+    "rider": {
+     "firstName": "Ravi",
+     "phoneLast4": "0004",
+     "vehicle": {
+      "model": "Tata Nexon",
+      "plate": "TS 09 AB 1234"
+     }
+    }
+   }
+  ],
+  "recentSessions": [
+   {
+    "id": "31770e57-775a-4a62-9cca-9f27dddd1e00",
+    "stoppedAt": "2026-12-21T06:25:37.112Z",
+    "status": "completed",
+    "stopReason": "rider_stopped",
+    "energyKwh": 25,
+    "cost": 500,
+    "refunded": 0,
+    "unpaid": 0,
+    "rider": {
+     "firstName": "Ravi",
+     "phoneLast4": "0003",
+     "vehicle": {
+      "model": "Tata Nexon",
+      "plate": "TS 09 AB 1234"
+     }
+    }
+   }
+  ]
+ },
+ "/api/partner/swap-points/90ef0bdc-30e1-47ed-b420-db4da6b8e5b6/inventory": {
+  "packTypes": [
+   {
+    "id": "76ae2335-7a6b-4687-97f0-a15051584478",
+    "packType": "Type2",
+    "capacityKwh": 3.5,
+    "pricePerSwap": 150,
+    "availableCount": 2,
+    "totalCount": 3,
+    "lowStock": true
+   }
+  ],
+  "packs": [
+   {
+    "id": "c038e7b0-334a-4296-84d4-1549ce35a411",
+    "serial": "LEGACY-76AE2335-2",
+    "swapPackId": "76ae2335-7a6b-4687-97f0-a15051584478",
+    "swapPointId": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+    "state": "charged",
+    "stateOfHealthPct": 100,
+    "flaggedStolen": false
+   },
+   {
+    "id": "358704cb-e501-4227-9da4-ba0d35d1552b",
+    "serial": "LEGACY-76AE2335-3",
+    "swapPackId": "76ae2335-7a6b-4687-97f0-a15051584478",
+    "swapPointId": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+    "state": "charged",
+    "stateOfHealthPct": 100,
+    "flaggedStolen": false
+   },
+   {
+    "id": "b075fe35-7fbf-4342-b0c2-42312fe6a8a3",
+    "serial": "LEGACY-76AE2335-4",
+    "swapPackId": "76ae2335-7a6b-4687-97f0-a15051584478",
+    "swapPointId": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+    "state": "charging",
+    "stateOfHealthPct": 100,
+    "flaggedStolen": false
+   },
+   {
+    "id": "17b145f9-517c-4c90-ab4a-46f51793d3a0",
+    "serial": "LEGACY-76AE2335-1",
+    "swapPackId": "76ae2335-7a6b-4687-97f0-a15051584478",
+    "swapPointId": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+    "state": "in_vehicle",
+    "stateOfHealthPct": 100,
+    "flaggedStolen": false
+   }
+  ],
+  "takingsToday": 150,
+  "recentSwaps": [
+   {
+    "id": "1fc64cda-5133-4a48-8ed1-9c0b1568716f",
+    "createdAt": "2026-12-21T06:25:37.127Z",
+    "cost": 150,
+    "refunded": 0,
+    "rider": {
+     "firstName": "Ravi",
+     "phoneLast4": "0003",
+     "vehicle": null
+    }
+   }
+  ]
+ },
+ "/api/partner/tariffs": {
+  "items": [
+   {
+    "connectorId": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+    "label": "Demo Station · CCS2",
+    "unit": "kWh",
+    "price": 20,
+    "changes": [
+     {
+      "id": "a39abd7e-07d0-47f6-af14-ffbe2d7d5e0d",
+      "connectorId": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+      "swapPackId": null,
+      "price": 24,
+      "effectiveAt": "2026-12-21T06:30:00.000Z",
+      "timeBands": [],
+      "status": "proposed"
+     }
+    ]
+   },
+   {
+    "swapPackId": "76ae2335-7a6b-4687-97f0-a15051584478",
+    "label": "Test Swap · Type2 pack",
+    "unit": "swap",
+    "price": 150,
+    "changes": []
+   }
+  ],
+  "earliestStart": "2026-12-21T06:30:00.000Z"
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/earnings": {
+  "from": "2026-11-30T18:30:00.000Z",
+  "to": "2026-12-31T18:30:00.000Z",
+  "totals": {
+   "gross": 650,
+   "refunded": 0,
+   "tax": 99.15,
+   "commission": 55.08,
+   "payable": 495.77,
+   "recovered": 0,
+   "net": 495.77
+  },
+  "byDay": [
+   {
+    "date": "2026-12-21",
+    "gross": 650,
+    "refunded": 0,
+    "tax": 99.15,
+    "commission": 55.08,
+    "payable": 495.77,
+    "recovered": 0,
+    "net": 495.77
+   }
+  ],
+  "byOutlet": [
+   {
+    "id": "b32e2559-5134-4193-b323-112e3424000c",
+    "name": "Demo Station",
+    "gross": 500,
+    "refunded": 0,
+    "tax": 76.27,
+    "commission": 42.37,
+    "payable": 381.36,
+    "recovered": 0,
+    "net": 381.36
+   },
+   {
+    "id": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+    "name": "Test Swap",
+    "gross": 150,
+    "refunded": 0,
+    "tax": 22.88,
+    "commission": 12.71,
+    "payable": 114.41,
+    "recovered": 0,
+    "net": 114.41
+   }
+  ],
+  "balanceOwed": 495.77,
+  "nextPayoutAt": "2026-12-27T18:30:00.000Z"
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/payouts": {
+  "payouts": [
+   {
+    "id": "77a6e767-6da4-4029-b573-e347aa0c7f04",
+    "periodStart": "2026-12-21T06:25:37.112Z",
+    "periodEnd": "2026-12-27T18:30:00.000Z",
+    "gross": 650,
+    "tax": 99.15,
+    "commission": 55.08,
+    "refunds": 0,
+    "recovered": 0,
+    "net": 495.77,
+    "status": "failed",
+    "transferId": null,
+    "error": "Route is not enabled"
+   }
+  ]
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/audit": {
+  "entries": [
+   {
+    "id": 1,
+    "at": "2026-12-21T06:25:37.189Z",
+    "person": "Demo Manager",
+    "action": "tariff.propose",
+    "entity": "tariff",
+    "entityId": "a39abd7e-07d0-47f6-af14-ffbe2d7d5e0d",
+    "before": null,
+    "after": {
+     "id": "a39abd7e-07d0-47f6-af14-ffbe2d7d5e0d",
+     "price": 24,
+     "status": "proposed",
+     "timeBands": [],
+     "swapPackId": null,
+     "connectorId": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+     "effectiveAt": "2026-12-21T06:30:00.000Z"
+    }
+   }
+  ]
+ },
+ "/api/partner/reviews": {
+  "reviews": [
+   {
+    "id": "2747c006-70e8-4a21-a967-709ffb3451b0",
+    "outlet": "Demo Station",
+    "stars": 4,
+    "body": "Quick",
+    "reply": null,
+    "createdAt": "2026-12-21T06:25:37.149Z",
+    "rider": "Ravi"
+   }
+  ]
+ },
+ "/api/partner/incidents": {
+  "incidents": [
+   {
+    "id": "f44de4c1-b3a1-4a52-9eaf-fccdafc0d966",
+    "outlet": "Demo Station",
+    "kind": "blocked",
+    "status": "open",
+    "notes": "Car parked",
+    "resolution": null,
+    "createdAt": "2026-12-21T06:25:37.158Z",
+    "rider": {
+     "firstName": "Ravi",
+     "phoneLast4": "0003",
+     "vehicle": null
+    }
+   }
+  ]
+ },
+ "/api/partner/care/tickets": {
+  "tickets": [
+   {
+    "id": "2e0f83b9-b671-462d-a6a4-1c7ce513902b",
+    "description": "Range dropped",
+    "status": "open",
+    "deskNote": null,
+    "openedAt": "2026-12-21T06:25:37.168Z",
+    "rider": {
+     "firstName": "Ravi",
+     "phoneLast4": "0003",
+     "vehicle": {
+      "model": "Tata Nexon",
+      "plate": "TS 09 AB 1234"
+     }
+    },
+    "health": {
+     "alertGrade": null,
+     "batteryLevelPct": 83,
+     "batteryCapacityKwh": 40,
+     "sessionsLast30Days": 1,
+     "kwhLast30Days": 25
+    }
+   }
+  ]
+ },
+ "/api/partner/orgs/de698e08-5527-4846-9ad2-119bf578255d/reports/outlet-comparison": {
+  "kind": "outlet-comparison",
+  "from": "2026-11-21T06:25:37.347Z",
+  "to": "2026-12-21T06:25:37.347Z",
+  "columns": [
+   "outlet",
+   "type",
+   "takings",
+   "sessions",
+   "kwh",
+   "swaps",
+   "no_shows",
+   "reliability",
+   "stars"
+  ],
+  "rows": [
+   {
+    "outlet": "Demo Station",
+    "type": "station",
+    "takings": 500,
+    "sessions": 2,
+    "kwh": 25,
+    "swaps": 0,
+    "no_shows": 0,
+    "reliability": 100,
+    "stars": 4
+   },
+   {
+    "outlet": "Test Swap",
+    "type": "swap point",
+    "takings": 150,
+    "sessions": 0,
+    "kwh": 0,
+    "swaps": 1,
+    "no_shows": 0,
+    "reliability": 100,
+    "stars": null
+   }
+  ]
+ },
+ "/api/admin/applications": {
+  "applications": [
+   {
+    "id": "7488964c-25cc-49d4-a068-7868c49254fd",
+    "legalName": "New Co",
+    "displayName": "New Co",
+    "gstNumber": null,
+    "address": "Kukatpally",
+    "outletKinds": [
+     "swap"
+    ],
+    "status": "applied",
+    "statusReason": null,
+    "managerRefundCapTxn": 200,
+    "managerRefundCapDay": 1000,
+    "noShowFee": 0,
+    "bookingHoldAmount": null,
+    "ownerPhone": "+919810000003"
+   }
+  ]
+ },
+ "/api/admin/outlets": {
+  "outlets": []
+ },
+ "/api/admin/payouts": {
+  "payouts": [
+   {
+    "id": "77a6e767-6da4-4029-b573-e347aa0c7f04",
+    "orgName": "Org Demo",
+    "net": 495.77,
+    "attempts": 1,
+    "error": "Route is not enabled",
+    "periodEnd": "2026-12-27T18:30:00.000Z"
+   }
+  ]
+ },
+ "heatmap": {
+  "kind": "usage-heatmap",
+  "from": "2026-11-21T06:25:37.371Z",
+  "to": "2026-12-21T06:25:37.371Z",
+  "columns": [
+   "station",
+   "connector",
+   "connector_id",
+   "weekday",
+   "hour",
+   "minutes"
+  ],
+  "rows": [
+   {
+    "station": "Demo Station",
+    "connector": "CCS2",
+    "connector_id": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+    "weekday": 1,
+    "hour": 11,
+    "minutes": 30
+   }
+  ]
+ },
+ "/api/stations/b32e2559-5134-4193-b323-112e3424000c": {
+  "station": {
+   "id": "b32e2559-5134-4193-b323-112e3424000c",
+   "name": "Demo Station",
+   "address": "Road 1",
+   "city": "Hyderabad",
+   "latitude": 17.4,
+   "longitude": 78.4,
+   "rating": 5,
+   "reliability": 100,
+   "isOpen24h": true,
+   "amenities": [],
+   "operatorName": "Org Demo",
+   "reviewStars": 4,
+   "reviewCount": 1,
+   "upcomingPrices": []
+  },
+  "connectors": [
+   {
+    "id": "c2d770d0-ae0b-43cb-bfc3-c7c6812fa446",
+    "stationId": "b32e2559-5134-4193-b323-112e3424000c",
+    "connectorType": "CCS2",
+    "powerKw": 50,
+    "pricePerKwh": 20,
+    "priceBreakdown": {
+     "beforeTax": 16.95,
+     "gst": 3.05,
+     "gstPct": 18
+    },
+    "status": "occupied"
+   }
+  ]
+ },
+ "/api/reviews": {
+  "reviews": [
+   {
+    "id": "2747c006-70e8-4a21-a967-709ffb3451b0",
+    "name": "Ravi",
+    "stars": 4,
+    "body": "Quick",
+    "reply": null,
+    "createdAt": "2026-12-21T06:25:37.149Z",
+    "mine": true
+   }
+  ]
+ },
+ "/api/care/desks": {
+  "desks": [
+   {
+    "id": "de698e08-5527-4846-9ad2-119bf578255d",
+    "name": "Org Demo",
+    "address": null
+   }
+  ]
+ },
+ "/api/care/tickets": {
+  "tickets": [
+   {
+    "id": "t1",
+    "vehicleId": "826d41d6-25f4-48c1-8b0f-32514a9b5ad4",
+    "description": "Range dropped",
+    "status": "open",
+    "deskId": "de698e08-5527-4846-9ad2-119bf578255d",
+    "deskNote": null,
+    "openedAt": "2026-12-21T06:25:37.168Z"
+   }
+  ],
+  "consents": [
+   {
+    "vehicleId": "826d41d6-25f4-48c1-8b0f-32514a9b5ad4",
+    "deskId": "de698e08-5527-4846-9ad2-119bf578255d"
+   }
+  ]
+ },
+ "/api/notifications": {
+  "notifications": [
+   {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "kind": "booking_cancelled",
+    "title": "Booking cancelled",
+    "body": "Your slot was cancelled.",
+    "read": false,
+    "createdAt": "2026-12-21T05:00:00.000Z"
+   }
+  ]
+ },
+ "ids": {
+  "org": "de698e08-5527-4846-9ad2-119bf578255d",
+  "station": "b32e2559-5134-4193-b323-112e3424000c",
+  "swapPoint": "90ef0bdc-30e1-47ed-b420-db4da6b8e5b6",
+  "vehicle": "826d41d6-25f4-48c1-8b0f-32514a9b5ad4"
+ }
+}

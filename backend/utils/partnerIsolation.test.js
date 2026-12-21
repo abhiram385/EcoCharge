@@ -49,6 +49,13 @@ const CASES = {
   'GET /orgs/:orgId/audit': (b) => [`/orgs/${b.org.id}/audit`],
   'POST /refunds': (b) => ['/refunds', { sessionId: b.session, amount: 1, reason: 'x' }],
   'GET /refunds': (b) => [`/refunds?orgId=${b.org.id}`],
+  'GET /orgs/:orgId/reports/:kind': (b) => [`/orgs/${b.org.id}/reports/energy`],
+  'GET /reviews': (b) => [`/reviews?orgId=${b.org.id}`],
+  'POST /reviews/:id/reply': (b) => [`/reviews/${b.review}/reply`, { reply: 'x' }],
+  'GET /incidents': (b) => [`/incidents?orgId=${b.org.id}`],
+  'PATCH /incidents/:id': (b) => [`/incidents/${b.incident}`, { status: 'resolved' }],
+  'GET /care/tickets': (b) => [`/care/tickets?orgId=${b.org.id}`],
+  'PATCH /care/tickets/:id': (b) => [`/care/tickets/${b.ticket}`, { status: 'closed' }],
 };
 
 function routesOf(router) {
@@ -85,6 +92,18 @@ beforeAll(async () => {
   b.tariff = (await one(
     `INSERT INTO tariffs (connector_id, price, effective_at) VALUES ($1, 22, now() + interval '2 hours') RETURNING id`,
     [b.connector.id]
+  )).id;
+  b.review = (await one(
+    'INSERT INTO reviews (user_id, station_id, stars) VALUES ($1, $2, 4) RETURNING id', [rider.user.id, b.station.id]
+  )).id;
+  b.incident = (await one(
+    "INSERT INTO incidents (org_id, station_id, kind, notes) VALUES ($1, $2, 'other', 'x') RETURNING id",
+    [b.org.id, b.station.id]
+  )).id;
+  b.ticket = (await one(
+    `INSERT INTO care_tickets (client_id, user_id, vehicle_id, org_id, description)
+     VALUES ('c1', $1, $2, $3, 'noise') RETURNING id`,
+    [rider.user.id, rider.vehicle.id, b.org.id]
   )).id;
 });
 

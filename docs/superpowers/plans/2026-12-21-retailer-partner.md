@@ -115,3 +115,14 @@ Open TODOs: TODO(CA) on invoice and GST treatment; TODO(Razorpay Route) for
 Route approval, account activation and idempotency-key expiry.
 
 **Next:** reports, reliability score, reviews, incidents, Care tickets.
+
+### Phase 4 — shipped
+
+Seven owner reports with CSV; a nightly reliability score that replaces the fixed
+rating; reviews with one reply; problem reports; notification preferences; Care
+tickets on the server with a consent-gated service desk queue; riders see the
+operator, GST split, coming price changes and maintenance reasons. Screen tests
+render every partner screen against responses recorded from the backend.
+
+**Next:** nothing in this plan. Open items are the TODO(CA) and
+TODO(Razorpay Route) notes and a run on real devices before release.

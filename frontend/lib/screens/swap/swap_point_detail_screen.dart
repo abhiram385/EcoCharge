@@ -1,3 +1,5 @@
+import '../../widgets/outlet_extras.dart';
+import '../../models/outlet_info.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -151,7 +153,7 @@ class _SwapPointDetailScreenState extends State<SwapPointDetailScreen> with Relo
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      _infoChip(Icons.star_rounded, '${point.rating} rating', AppColors.sunGlow, AppColors.sunPale),
+                      _infoChip(Icons.star_rounded, '${ratingLabel(point.rating)} rating', AppColors.sunGlow, AppColors.sunPale),
                       const SizedBox(width: 10),
                       _infoChip(
                         Icons.access_time_filled_rounded,
@@ -180,6 +182,7 @@ class _SwapPointDetailScreenState extends State<SwapPointDetailScreen> with Relo
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _PackTile(pack: p, swapping: _swapping, onSwap: () => _swapNow(p)),
                       )),
+                  OutletExtras(idKey: 'swapPointId', id: point.id, info: point.info),
                 ],
               ),
       ),

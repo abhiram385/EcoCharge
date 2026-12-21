@@ -8,6 +8,7 @@ import 'providers/session_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/swap_provider.dart';
 import 'partner/partner_provider.dart';
+import 'care/care_remote.dart';
 import 'care/care_store.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth/phone_entry_screen.dart';
@@ -75,7 +76,7 @@ class EcoChargeApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => SwapProvider()),
         ChangeNotifierProvider(create: (_) => PartnerProvider()),
-        ChangeNotifierProvider(create: (_) => CareStore()),
+        ChangeNotifierProvider(create: (_) => CareStore(remote: CareRemote())),
       ],
       child: MaterialApp(
         title: 'EcoCharge',

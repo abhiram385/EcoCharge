@@ -1,3 +1,4 @@
+import '../../models/outlet_info.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
@@ -90,7 +91,7 @@ class _BatterySwapHomeScreenState extends State<BatterySwapHomeScreen> with Relo
                 icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueOrange),
                 infoWindow: InfoWindow(
                   title: p.name,
-                  snippet: '${p.rating} ★  •  ${p.distanceKm ?? '-'} km',
+                  snippet: '${ratingLabel(p.rating)} ★  •  ${p.distanceKm ?? '-'} km',
                   onTap: () => _openDetail(p.id),
                 ),
               ))

@@ -3,11 +3,14 @@
 const PgBoss = require('pg-boss');
 const { runMinuteSweeps } = require('./sweeps');
 const { runPayouts } = require('../services/payouts');
+const { recalculateReliability } = require('../services/reliability');
 
 const JOBS = [
   { name: 'minute-sweeps', cron: '* * * * *', run: runMinuteSweeps },
   // Payouts are weekly; checking hourly means a sleeping server catches up.
   { name: 'payouts', cron: '5 * * * *', run: runPayouts },
+  // 20:30 UTC is 02:00 in India.
+  { name: 'reliability', cron: '30 20 * * *', run: recalculateReliability },
 ];
 
 async function startJobs(pool, { connectionString = process.env.DIRECT_DATABASE_URL, jobs = JOBS } = {}) {

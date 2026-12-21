@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { lockWallet, postSale } = require('../services/wallet');
 const { resolvePrice } = require('../services/pricing');
+const { outletExtras, taxBreakdown, priceChanges } = require('../services/outlets');
 const { exchange, lastPackOut, lockPackTypes } = require('../services/inventory');
 const { visible } = require('../services/visibility');
 const { toPaise, fromPaise } = require('../ledger/ledger');
@@ -60,7 +61,11 @@ router.get('/:id', asyncHandler(async (req, res) => {
   }
 
   res.json({
-    swapPoint: formatSwapPoint(pointResult.rows[0]),
+    swapPoint: {
+      ...formatSwapPoint(pointResult.rows[0]),
+      ...(await outletExtras(pool, 'swap_point_id', pointResult.rows[0])),
+      upcomingPrices: await priceChanges(pool, 'swap_pack_id', packsResult.rows.map((p) => p.id)),
+    },
     packs: packsResult.rows.map(formatPack),
   });
 }));
@@ -192,6 +197,7 @@ function formatSwapPoint(row) {
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     rating: Number(row.rating),
+    reliability: row.reliability_score ?? null,
     isOpen24h: row.is_open_24h,
     amenities: row.amenities || [],
     distanceKm: row.distance_km !== undefined ? Number(row.distance_km).toFixed(1) : undefined,
@@ -205,6 +211,7 @@ function formatPack(row) {
     packType: row.pack_type,
     capacityKwh: Number(row.capacity_kwh),
     pricePerSwap: Number(row.price_per_swap),
+    priceBreakdown: taxBreakdown(row.price_per_swap),
     availableCount: row.available_count,
     totalCount: row.total_count,
   };

@@ -88,7 +88,8 @@ const LOCATE = {
              LEFT JOIN stations s ON s.id = r.station_id
              LEFT JOIN swap_points sp ON sp.id = r.swap_point_id
             WHERE r.id = $1`,
-  ticket: 'SELECT org_id, station_id, NULL::uuid AS swap_point_id FROM care_tickets WHERE id = $1',
+  // A desk belongs to the whole organisation, so no outlet is named.
+  ticket: 'SELECT org_id FROM care_tickets WHERE id = $1',
 };
 
 async function locate(db, target) {

@@ -19,6 +19,9 @@ const adminRoutes = require('./routes/admin');
 const notificationRoutes = require('./routes/notifications');
 const webhookRoutes = require('./routes/webhooks');
 const exportRoutes = require('./routes/exports');
+const reviewRoutes = require('./routes/reviews');
+const incidentRoutes = require('./routes/incidents');
+const careRoutes = require('./routes/care');
 
 const app = express();
 
@@ -60,6 +63,9 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/exports', exportRoutes);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/incidents', incidentRoutes);
+app.use('/api/care', careRoutes);
 
 // Centralized error handler
 app.use((err, req, res, next) => {

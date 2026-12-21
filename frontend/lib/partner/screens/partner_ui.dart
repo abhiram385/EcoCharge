@@ -165,9 +165,13 @@ class Panel extends StatelessWidget {
           child: GlassPanel(
             radius: 20,
             padding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+            // Its own surface, so taps on rows inside still ripple.
+            child: Material(
+              type: MaterialType.transparency,
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+              ),
             ),
           ),
         ),

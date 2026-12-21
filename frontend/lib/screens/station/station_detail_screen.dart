@@ -1,3 +1,6 @@
+import 'package:intl/intl.dart';
+import '../../widgets/outlet_extras.dart';
+import '../../models/outlet_info.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -61,7 +64,7 @@ class _StationDetailScreenState extends State<StationDetailScreen> with ReloadOn
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      _infoChip(Icons.star_rounded, '${station.rating} rating', AppColors.sunGlow, AppColors.sunPale),
+                      _infoChip(Icons.star_rounded, '${ratingLabel(station.rating)} rating', AppColors.sunGlow, AppColors.sunPale),
                       const SizedBox(width: 10),
                       _infoChip(
                         Icons.access_time_filled_rounded,
@@ -104,6 +107,7 @@ class _StationDetailScreenState extends State<StationDetailScreen> with ReloadOn
                           onStartNow: () => _startChargingNow(context, station, c),
                         ),
                       )),
+                  OutletExtras(idKey: 'stationId', id: station.id, info: station.info),
                 ],
               ),
       ),
@@ -336,6 +340,13 @@ class _ConnectorTile extends StatelessWidget {
               Text('${connector.pricePerKwh.toStringAsFixed(2)}/kWh', style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
             ],
           ),
+          if (connector.status == 'maintenance' && connector.statusReason != null) ...[
+            const SizedBox(height: 8),
+            Text(
+                '${connector.statusReason}'
+                '${connector.statusUntil == null ? '' : ' · expected back ${DateFormat('d MMM, h:mm a').format(connector.statusUntil!)}'}',
+                style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600, fontSize: 12.5)),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [

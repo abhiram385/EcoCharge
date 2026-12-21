@@ -1,3 +1,5 @@
+import 'outlet_info.dart';
+
 class Station {
   final String id;
   final String name;
@@ -9,6 +11,7 @@ class Station {
   final bool isOpen24h;
   final List<String> amenities;
   final String? distanceKm;
+  final OutletInfo info;
 
   Station({
     required this.id,
@@ -21,6 +24,7 @@ class Station {
     required this.isOpen24h,
     required this.amenities,
     this.distanceKm,
+    this.info = const OutletInfo(),
   });
 
   factory Station.fromJson(Map<String, dynamic> json) {
@@ -35,6 +39,7 @@ class Station {
       isOpen24h: json['isOpen24h'] ?? true,
       amenities: List<String>.from(json['amenities'] ?? []),
       distanceKm: json['distanceKm']?.toString(),
+      info: OutletInfo.fromJson(json),
     );
   }
 }
@@ -45,7 +50,9 @@ class Connector {
   final String connectorType;
   final double powerKw;
   final double pricePerKwh;
-  final String status; // available, occupied, offline
+  final String status; // available, occupied, offline, maintenance
+  final String? statusReason;
+  final DateTime? statusUntil;
 
   Connector({
     required this.id,
@@ -54,6 +61,8 @@ class Connector {
     required this.powerKw,
     required this.pricePerKwh,
     required this.status,
+    this.statusReason,
+    this.statusUntil,
   });
 
   factory Connector.fromJson(Map<String, dynamic> json) {
@@ -64,6 +73,8 @@ class Connector {
       powerKw: (json['powerKw'] as num).toDouble(),
       pricePerKwh: (json['pricePerKwh'] as num).toDouble(),
       status: json['status'],
+      statusReason: json['statusReason'] as String?,
+      statusUntil: json['statusUntil'] == null ? null : DateTime.parse(json['statusUntil'] as String).toLocal(),
     );
   }
 }

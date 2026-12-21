@@ -8,5 +8,6 @@ router.use(require('./outlets').router);
 router.use(require('./operations').router);
 router.use(require('./tariffs').router);
 router.use(require('./money').router);
+router.use(require('./insight').router);
 
 module.exports = router;

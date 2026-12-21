@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { visible } = require('../services/visibility');
 const { resolvePrice } = require('../services/pricing');
+const { outletExtras, taxBreakdown, priceChanges } = require('../services/outlets');
 
 const router = express.Router();
 
@@ -60,7 +61,11 @@ router.get('/:id', requireAuth, asyncHandler(async (req, res) => {
   }
 
   res.json({
-    station: formatStation(stationResult.rows[0]),
+    station: {
+      ...formatStation(stationResult.rows[0]),
+      ...(await outletExtras(pool, 'station_id', stationResult.rows[0])),
+      upcomingPrices: await priceChanges(pool, 'connector_id', connectorsResult.rows.map((c) => c.id)),
+    },
     connectors: connectorsResult.rows.map(formatConnector),
   });
 }));
@@ -74,6 +79,7 @@ function formatStation(row) {
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     rating: Number(row.rating),
+    reliability: row.reliability_score ?? null,
     isOpen24h: row.is_open_24h,
     amenities: row.amenities || [],
     distanceKm: row.distance_km !== undefined ? Number(row.distance_km).toFixed(1) : undefined,
@@ -87,6 +93,7 @@ function formatConnector(row) {
     connectorType: row.connector_type,
     powerKw: Number(row.power_kw),
     pricePerKwh: Number(row.price_per_kwh),
+    priceBreakdown: taxBreakdown(row.price_per_kwh),
     status: row.status,
     statusReason: row.status_reason || undefined,
     statusUntil: row.status_until || undefined,

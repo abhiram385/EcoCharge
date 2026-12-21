@@ -1,3 +1,4 @@
+import '../../models/outlet_info.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -179,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with ReloadOnReconnect {
                 icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
                 infoWindow: InfoWindow(
                   title: s.name,
-                  snippet: '${s.rating} ★  •  ${s.distanceKm ?? '-'} km',
+                  snippet: '${ratingLabel(s.rating)} ★  •  ${s.distanceKm ?? '-'} km',
                   onTap: () => _openDetail(s.id),
                 ),
               ))

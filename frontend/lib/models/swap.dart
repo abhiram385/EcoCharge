@@ -1,3 +1,5 @@
+import 'outlet_info.dart';
+
 class SwapPoint {
   final String id;
   final String name;
@@ -9,6 +11,7 @@ class SwapPoint {
   final bool isOpen24h;
   final List<String> amenities;
   final String? distanceKm;
+  final OutletInfo info;
 
   SwapPoint({
     required this.id,
@@ -21,6 +24,7 @@ class SwapPoint {
     required this.isOpen24h,
     required this.amenities,
     this.distanceKm,
+    this.info = const OutletInfo(),
   });
 
   factory SwapPoint.fromJson(Map<String, dynamic> json) {
@@ -35,6 +39,7 @@ class SwapPoint {
       isOpen24h: json['isOpen24h'] ?? true,
       amenities: List<String>.from(json['amenities'] ?? []),
       distanceKm: json['distanceKm']?.toString(),
+      info: OutletInfo.fromJson(json),
     );
   }
 }

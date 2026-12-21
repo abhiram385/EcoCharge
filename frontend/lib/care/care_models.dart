@@ -69,12 +69,20 @@ class ServiceTicket {
   final DateTime openedAt;
   final bool closed;
 
+  /// The service desk it was sent to, and what the desk said. Null until sent.
+  final String? deskId;
+  final String? deskNote;
+  final bool inProgress;
+
   const ServiceTicket({
     required this.id,
     required this.vehicleId,
     required this.description,
     required this.openedAt,
     this.closed = false,
+    this.deskId,
+    this.deskNote,
+    this.inProgress = false,
   });
 
   ServiceTicket close() => ServiceTicket(
@@ -83,6 +91,8 @@ class ServiceTicket {
         description: description,
         openedAt: openedAt,
         closed: true,
+        deskId: deskId,
+        deskNote: deskNote,
       );
 
   Map<String, dynamic> toJson() => {
@@ -91,6 +101,9 @@ class ServiceTicket {
         'description': description,
         'openedAt': openedAt.toIso8601String(),
         'closed': closed,
+        'deskId': deskId,
+        'deskNote': deskNote,
+        'status': closed ? 'closed' : (inProgress ? 'in_progress' : 'open'),
       };
 
   factory ServiceTicket.fromJson(Map<String, dynamic> json) => ServiceTicket(
@@ -98,7 +111,10 @@ class ServiceTicket {
         vehicleId: json['vehicleId'] as String,
         description: json['description'] as String,
         openedAt: DateTime.parse(json['openedAt'] as String),
-        closed: json['closed'] as bool? ?? false,
+        closed: json['closed'] as bool? ?? json['status'] == 'closed',
+        deskId: json['deskId'] as String?,
+        deskNote: json['deskNote'] as String?,
+        inProgress: json['status'] == 'in_progress',
       );
 }
 

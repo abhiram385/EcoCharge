@@ -1,0 +1,62 @@
+import 'package:ecocharge/care/care_models.dart';
+import 'package:ecocharge/care/care_remote.dart';
+import 'package:ecocharge/care/care_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Server extends CareRemote {
+  final Map<String, ServiceTicket> saved = {};
+  bool offline = false;
+
+  @override
+  Future<List<ServiceTicket>> tickets() async {
+    if (offline) throw Exception('offline');
+    return saved.values.toList();
+  }
+
+  @override
+  Future<void> save(ServiceTicket ticket, {String? alertGrade, String? deskId}) async {
+    saved[ticket.id] = ticket;
+  }
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('a ticket raised offline is sent once the server is reachable', () async {
+    final server = _Server()..offline = true;
+    final store = CareStore(remote: server);
+    await store.load('rider');
+    await store.openTicket('car', 'Rattle');
+    await Future<void>.delayed(Duration.zero);
+    expect(server.saved, isEmpty);
+    expect(store.ticketsFor('car'), hasLength(1));
+
+    server.offline = false;
+    await store.sync();
+    await store.sync();
+    expect(server.saved.values.single.description, 'Rattle');
+    expect(store.ticketsFor('car'), hasLength(1));
+  });
+
+  test("the desk's progress comes back to the phone", () async {
+    final server = _Server();
+    final store = CareStore(remote: server);
+    await store.load('rider');
+    await store.openTicket('car', 'Rattle');
+    await store.sync();
+    final sent = server.saved.values.single;
+    server.saved[sent.id] = ServiceTicket(
+      id: sent.id,
+      vehicleId: sent.vehicleId,
+      description: sent.description,
+      openedAt: sent.openedAt,
+      deskId: 'desk',
+      deskNote: 'Booked for Monday',
+      inProgress: true,
+    );
+    await store.sync();
+    final mine = store.ticketsFor('car').single;
+    expect([mine.inProgress, mine.deskNote], [true, 'Booked for Monday']);
+  });
+}

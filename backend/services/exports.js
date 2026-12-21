@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { withTransaction } = require('../db/tx');
 const { statement, monthBounds } = require('./statements');
+const reports = require('./reports');
 const { toCsv } = require('../utils/csv');
 
 const INLINE_ROWS = 500;
@@ -11,6 +12,15 @@ const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex'
 
 // kind -> who may have it, how big it is, and how to build it.
 const EXPORTS = {
+  report: {
+    permission: 'reports.read',
+    filename: ({ report }) => `ecocharge-${report}.csv`,
+    count: (db, orgId, params) => reports.size(db, params.report, orgId, params),
+    build: async (db, orgId, params) => ({
+      header: reports.REPORTS[params.report].columns,
+      rows: await reports.run(db, params.report, orgId, params),
+    }),
+  },
   statement: {
     permission: 'statements.read',
     filename: ({ month }) => `ecocharge-statement-${month}.csv`,

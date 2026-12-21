@@ -13,6 +13,7 @@ import '../../widgets/aero/glass_panel.dart';
 import '../home/home_shell.dart';
 import '../swap/battery_swap_home_screen.dart';
 import '../../widgets/reload_on_reconnect.dart';
+import 'service_desk_screen.dart';
 
 Color _gradeColor(AlertGrade grade) => switch (grade) {
       AlertGrade.advice => AppColors.skyBlue,
@@ -151,14 +152,22 @@ class _CareScreenState extends State<CareScreen> with ReloadOnReconnect {
         ]),
         const SizedBox(height: 22),
         const _Heading('Service tickets'),
-        const _Note('Saved on this phone only. No dealer receives them yet.'),
+        const _Note('Saved to your account. A service desk sees a ticket only if you send it to one.'),
+        TextButton.icon(
+          onPressed: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => ServiceDeskScreen(vehicle: vehicle))),
+          icon: const Icon(Icons.support_agent_rounded),
+          label: const Text('Service desks and sharing'),
+        ),
         for (final ticket in tickets)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(ticket.closed ? Icons.check_circle_rounded : Icons.build_circle_rounded,
                 color: ticket.closed ? AppColors.success : AppColors.sunGlow),
             title: Text(ticket.description),
-            subtitle: Text('${ticket.closed ? 'Closed' : 'Open'} · ${date.format(ticket.openedAt)}'),
+            subtitle: Text('${ticket.closed ? 'Closed' : ticket.inProgress ? 'In progress' : 'Open'}'
+                '${ticket.deskId != null ? ' · with a service desk' : ''} · ${date.format(ticket.openedAt)}'
+                '${ticket.deskNote != null ? '\n${ticket.deskNote}' : ''}'),
             trailing: ticket.closed
                 ? null
                 : TextButton(onPressed: () => store.closeTicket(ticket.id), child: const Text('Close')),

@@ -98,3 +98,7 @@ INSERT INTO swap_packs (swap_point_id, pack_type, capacity_kwh, price_per_swap, 
 SELECT id, 'Type2', 3.5, 159.00, 0, 5 FROM swap_points WHERE name = 'Dilsukhnagar Swap Point';
 INSERT INTO swap_packs (swap_point_id, pack_type, capacity_kwh, price_per_swap, available_count, total_count)
 SELECT id, 'Type2', 3.5, 139.00, 9, 10 FROM swap_points WHERE name = 'Kukatpally Swap Hub';
+
+-- Ratings come from the nightly reliability score, not from seed values.
+UPDATE stations SET rating = NULL WHERE reliability_score IS NULL;
+UPDATE swap_points SET rating = NULL WHERE reliability_score IS NULL;

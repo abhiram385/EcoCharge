@@ -184,6 +184,12 @@ class _BookingScreenState extends State<BookingScreen> {
               ),
             ),
             const Spacer(),
+            Text(
+              'A small hold stays in your wallet until you charge or cancel. Arrive within 15 minutes of your slot.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.nunitoSans(color: AppColors.textSecondary, fontWeight: FontWeight.w600, fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
             EnergyOrbButton(
               label: 'Confirm booking',
               icon: Icons.event_available_rounded,

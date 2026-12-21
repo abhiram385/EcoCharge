@@ -1,11 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'care_models.dart';
+import 'care_remote.dart';
 
-/// Alerts and service tickets, saved on this phone only and kept separate for
-/// each signed-in user.
+/// Alerts and service tickets, kept separate for each signed-in user. Alerts
+/// stay on this phone; tickets are also copied to the account when [remote] is
+/// given, and catch up after being offline.
 class CareStore extends ChangeNotifier {
+  CareStore({this.remote});
+
+  final CareRemote? remote;
+  Future<void>? _running;
+  bool _again = false;
   String? _userId;
   List<BatteryAlert> _alerts = [];
   List<ServiceTicket> _tickets = [];
@@ -42,6 +50,67 @@ class CareStore extends ChangeNotifier {
       }
     }
     notifyListeners();
+    unawaited(sync());
+  }
+
+  /// Sends what the server hasn't got and takes in what the desk has changed.
+  /// Asked again while one is running, it goes round once more afterwards.
+  Future<void> sync() {
+    final running = _running;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _running = () async {
+      do {
+        _again = false;
+        await _syncOnce();
+      } while (_again);
+    }()
+        .whenComplete(() => _running = null);
+  }
+
+  Future<void> _syncOnce() async {
+    final remote = this.remote;
+    final user = _userId;
+    if (remote == null || user == null) return;
+    try {
+      final server = {for (final t in await remote.tickets()) t.id: t};
+      if (_userId != user) return;
+      for (final local in List.of(_tickets)) {
+        final theirs = server.remove(local.id);
+        if (theirs == null || (local.closed && !theirs.closed)) {
+          try {
+            await remote.save(local, alertGrade: _gradeFor(local.id));
+          } catch (e) {
+            debugPrint('Ticket not sent yet: $e');
+          }
+        } else {
+          final i = _tickets.indexWhere((t) => t.id == local.id);
+          if (i >= 0 && _userId == user) _tickets[i] = theirs;
+        }
+      }
+      if (_userId != user) return;
+      _tickets.addAll(server.values.where((t) => !_tickets.any((mine) => mine.id == t.id)));
+      _tickets.sort((a, b) => b.openedAt.compareTo(a.openedAt));
+      await _persist();
+    } catch (e) {
+      debugPrint('Care tickets not synced: $e');
+    }
+  }
+
+  String? _gradeFor(String ticketId) {
+    for (final alert in _alerts) {
+      if (alert.ticketId == ticketId) return alert.grade.name;
+    }
+    return null;
+  }
+
+  /// Sends one ticket to a service desk. Fails loudly, so the rider knows.
+  Future<void> sendToDesk(String ticketId, String deskId) async {
+    final ticket = _tickets.firstWhere((t) => t.id == ticketId);
+    await remote!.save(ticket, alertGrade: _gradeFor(ticketId), deskId: deskId);
+    await sync();
   }
 
   /// A "stop safely" alert opens its ticket straight away.
@@ -102,6 +171,11 @@ class CareStore extends ChangeNotifier {
   String _newId() => '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
 
   Future<void> _save() async {
+    await _persist();
+    unawaited(sync());
+  }
+
+  Future<void> _persist() async {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
