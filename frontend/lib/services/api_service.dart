@@ -17,6 +17,7 @@ class ApiService {
 
   static const _tokenKey = 'ecocharge_auth_token';
   static const _refreshKey = 'ecocharge_refresh_token';
+  static const _userKey = 'ecocharge_user';
   static final healthUrl = Uri.parse('$baseUrl/health');
 
   /// Called when the server no longer accepts this device, so the app can
@@ -56,6 +57,13 @@ class ApiService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
     await prefs.remove(_refreshKey);
+    await prefs.remove(_userKey);
+  }
+
+  /// Who is signed in, kept so a restarted app still knows without a network.
+  Future<Map<String, dynamic>?> get savedUser async {
+    final raw = (await SharedPreferences.getInstance()).getString(_userKey);
+    return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
   Future<bool> get isLoggedIn async => (await _token) != null;
@@ -231,6 +239,7 @@ class ApiService {
       'deviceLabel': kIsWeb ? 'Web browser' : '${defaultTargetPlatform.name} app',
     });
     await saveToken(data['token'], data['refreshToken']);
+    await (await SharedPreferences.getInstance()).setString(_userKey, jsonEncode(data['user']));
     return data;
   }
 

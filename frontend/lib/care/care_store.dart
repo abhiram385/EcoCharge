@@ -73,11 +73,14 @@ class CareStore extends ChangeNotifier {
   Future<void> _syncOnce() async {
     final remote = this.remote;
     final user = _userId;
-    if (remote == null || user == null) return;
+    // 'unknown' is the shared bucket used when nobody can be named. It never
+    // leaves the phone, or one person's tickets could land in another's account.
+    if (remote == null || user == null || user == 'unknown') return;
     try {
       final server = {for (final t in await remote.tickets()) t.id: t};
       if (_userId != user) return;
       for (final local in List.of(_tickets)) {
+        if (_userId != user) return;
         final theirs = server.remove(local.id);
         if (theirs == null || (local.closed && !theirs.closed)) {
           try {

@@ -15,12 +15,11 @@ class AuthProvider extends ChangeNotifier {
     checkingSession = true;
     notifyListeners();
     final loggedIn = await _api.isLoggedIn;
-    // Token presence implies a session; user profile is refreshed via wallet/etc.
-    // (A dedicated /me endpoint could be added; for now we keep it lightweight.)
+    // Token presence implies a session. The profile saved at sign-in says whose:
+    // anything kept per user on the phone depends on it.
+    final saved = loggedIn ? await _api.savedUser : null;
+    user = saved == null ? null : AppUser.fromJson(saved);
     checkingSession = false;
-    if (!loggedIn) {
-      user = null;
-    }
     notifyListeners();
   }
 

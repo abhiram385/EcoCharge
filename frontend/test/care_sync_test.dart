@@ -1,6 +1,7 @@
 import 'package:ecocharge/care/care_models.dart';
 import 'package:ecocharge/care/care_remote.dart';
 import 'package:ecocharge/care/care_store.dart';
+import 'package:ecocharge/providers/auth_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -58,5 +59,27 @@ void main() {
     await store.sync();
     final mine = store.ticketsFor('car').single;
     expect([mine.inProgress, mine.deskNote], [true, 'Booked for Monday']);
+  });
+
+  test('tickets nobody can be named for never leave the phone', () async {
+    final server = _Server();
+    final store = CareStore(remote: server);
+    await store.load('unknown');
+    await store.openTicket('car', 'Rattle');
+    await store.sync();
+    expect(server.saved, isEmpty);
+  });
+
+  test('a restarted app still knows who is signed in, until they sign out', () async {
+    SharedPreferences.setMockInitialValues({
+      'ecocharge_auth_token': 'abc',
+      'ecocharge_user': '{"id":"u1","phone":"+919800000000","name":"Ravi","walletBalance":5}',
+    });
+    final auth = AuthProvider();
+    await auth.bootstrap();
+    expect(auth.user?.id, 'u1');
+    await auth.logout();
+    await auth.bootstrap();
+    expect(auth.user, isNull);
   });
 }
