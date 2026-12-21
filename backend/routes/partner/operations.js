@@ -10,6 +10,7 @@ const { riderView, RIDER_COLUMNS } = require('../../services/riderView');
 const { resolvePrice } = require('../../services/pricing');
 const bookings = require('../../services/bookings');
 const inventory = require('../../services/inventory');
+const { creditFailedSession } = require('../../services/refunds');
 const { finalizeSession } = require('../../utils/sessionFinalize');
 const { computeCharge } = require('../../utils/sessionMath');
 const { text, number } = require('../../utils/validate');
@@ -125,6 +126,7 @@ router.post('/sessions/:id/force-stop', authorize('session.forceStop', on('sessi
   if (row.status !== 'active') throw new HttpError(409, 'This session has already ended');
 
   const charge = computeCharge(row);
+  let credited = 0;
   const result = await finalizeSession(pool, {
     sessionId: row.id,
     userId: row.user_id,
@@ -136,14 +138,18 @@ router.post('/sessions/:id/force-stop', authorize('session.forceStop', on('sessi
     stoppedBy: req.user.id,
     partial: true, // a charger must be stoppable whatever the wallet holds
     afterwards: async (client, session) => {
+      // A charger that failed before delivering anything useful costs nothing.
+      const credit = fault ? await creditFailedSession(client, session) : null;
+      credited = credit ? Number(credit.amount) : 0;
       await audit(client, {
         actor: req.user.id, orgId: req.access.orgId, action: 'session.force_stop', entity: 'session',
-        entityId: session.id, after: { reason, fault, energyKwh: Number(session.energy_kwh), cost: Number(session.cost) },
+        entityId: session.id, after: { reason, fault, energyKwh: Number(session.energy_kwh), cost: Number(session.cost), credited },
       });
       await notify(client, row.user_id, {
         kind: 'session',
         title: 'Charging stopped by the station',
-        body: `${row.station_name} stopped your session: ${reason}. You were charged ₹${Number(session.cost).toFixed(2)}.`,
+        body: `${row.station_name} stopped your session: ${reason}. ${
+          credited ? 'You have not been charged.' : `You were charged ₹${Number(session.cost).toFixed(2)}.`}`,
       });
     },
   });
@@ -155,6 +161,7 @@ router.post('/sessions/:id/force-stop', authorize('session.forceStop', on('sessi
       energyKwh: Number(result.session.energy_kwh),
       cost: Number(result.session.cost),
       unpaid: Number(result.session.unpaid_amount),
+      credited,
       stopReason: result.session.stop_reason,
     },
   });

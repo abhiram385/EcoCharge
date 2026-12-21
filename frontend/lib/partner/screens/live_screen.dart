@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../partner_api.dart';
 import '../partner_provider.dart';
+import 'money_actions.dart';
 import 'partner_ui.dart';
 import 'scan_screen.dart';
 
@@ -94,6 +95,12 @@ class LiveScreen extends StatelessWidget {
               if (s['stopReason'] != null) Note('Stopped: ${s['stopReason']}'),
               if ((s['unpaid'] as num) > 0) Note('Unpaid: ${money(s['unpaid'])}', color: AppColors.error),
               if ((s['refunded'] as num) > 0) Note('Refunded: ${money(s['refunded'])}'),
+              if (partner.can('refund.create') && (s['cost'] as num) - (s['refunded'] as num) > 0)
+                TextButton(
+                  onPressed: () => refundDialog(context,
+                      sessionId: s['id'] as String, left: (s['cost'] as num) - (s['refunded'] as num), reload: reload),
+                  child: const Text('Refund'),
+                ),
             ]),
         ],
       ),

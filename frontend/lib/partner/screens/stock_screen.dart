@@ -4,6 +4,7 @@ import '../../theme/app_theme.dart';
 import '../partner_api.dart';
 import '../partner_provider.dart';
 import 'live_screen.dart' show riderLine;
+import 'money_actions.dart';
 import 'partner_ui.dart';
 import 'scan_screen.dart';
 
@@ -23,7 +24,8 @@ class StockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final api = PartnerApi();
-    final manage = context.watch<PartnerProvider>().can('inventory.manage');
+    final partner = context.watch<PartnerProvider>();
+    final manage = partner.can('inventory.manage');
 
     Future<void> scan(Map<String, dynamic> data, Future<void> Function() reload) async {
       final serial = await scanCode(context, 'Scan a pack');
@@ -92,6 +94,12 @@ class StockScreen extends StatelessWidget {
               Heading(money(s['cost'])),
               Note('${when(s['createdAt'])} · ${riderLine(s['rider'])}'),
               if ((s['refunded'] as num) > 0) Note('Refunded: ${money(s['refunded'])}'),
+              if (partner.can('refund.create') && (s['cost'] as num) - (s['refunded'] as num) > 0)
+                TextButton(
+                  onPressed: () => refundDialog(context,
+                      swapId: s['id'] as String, left: (s['cost'] as num) - (s['refunded'] as num), reload: reload),
+                  child: const Text('Refund'),
+                ),
             ]),
         ],
       ),

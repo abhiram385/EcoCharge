@@ -41,6 +41,14 @@ const CASES = {
   'POST /tariffs': (b) => ['/tariffs', { connectorId: b.connector.id, price: 25 }],
   'POST /tariffs/:id/approve': (b) => [`/tariffs/${b.tariff}/approve`],
   'POST /tariffs/:id/reject': (b) => [`/tariffs/${b.tariff}/reject`],
+  'POST /orgs/:orgId/payout-account': (b) => [`/orgs/${b.org.id}/payout-account`, { razorpayLinkedAccountId: 'acc_mine' }],
+  'GET /orgs/:orgId/earnings': (b) => [`/orgs/${b.org.id}/earnings`],
+  'GET /orgs/:orgId/payouts': (b) => [`/orgs/${b.org.id}/payouts`],
+  'GET /orgs/:orgId/statements/:month': (b) => [`/orgs/${b.org.id}/statements/2026-12`],
+  'GET /orgs/:orgId/invoices/:month': (b) => [`/orgs/${b.org.id}/invoices/2026-11`],
+  'GET /orgs/:orgId/audit': (b) => [`/orgs/${b.org.id}/audit`],
+  'POST /refunds': (b) => ['/refunds', { sessionId: b.session, amount: 1, reason: 'x' }],
+  'GET /refunds': (b) => [`/refunds?orgId=${b.org.id}`],
 };
 
 function routesOf(router) {

@@ -103,3 +103,15 @@ check-in window counts as a no-show even if the sweep has not run yet.
 
 **Next:** refunds, payouts through Razorpay Route (test mode), earnings,
 statements, exports and invoices.
+
+### Phase 3 — shipped
+
+Refunds with role limits and automatic credit for failed sessions; weekly
+payouts through Razorpay Route (test keys only) with signed, replay-safe
+webhooks; earnings, statements, draft invoices; formula-safe CSV exports, with
+large ones built in the background; money screens in the app.
+
+Open TODOs: TODO(CA) on invoice and GST treatment; TODO(Razorpay Route) for
+Route approval, account activation and idempotency-key expiry.
+
+**Next:** reports, reliability score, reviews, incidents, Care tickets.

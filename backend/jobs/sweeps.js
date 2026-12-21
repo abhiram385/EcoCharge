@@ -6,6 +6,7 @@ const { sendPendingSms } = require('../services/notify');
 const { sweepBookings } = require('../services/bookings');
 const { activateTariffs } = require('../services/tariffs');
 const { chargePlatformPacks } = require('../services/inventory');
+const { processExports } = require('../services/exports');
 
 /// Ends sessions that have reached their target, billed up to that moment.
 async function autoStopSessions(pool, now = new Date()) {
@@ -37,6 +38,7 @@ const MINUTE_SWEEPS = [
   ['bookings', sweepBookings],
   ['tariffs', activateTariffs],
   ['platform-packs', chargePlatformPacks],
+  ['exports', processExports],
   ['notifications', sendPendingSms],
 ];
 

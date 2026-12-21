@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../partner_api.dart';
 import '../partner_provider.dart';
+import 'audit_screen.dart';
+import 'earnings_screen.dart';
 import 'live_screen.dart';
 import 'outlet_picker.dart';
 import 'outlets_screen.dart';
@@ -39,6 +41,9 @@ final partnerSections = <PartnerSection>[
   PartnerSection('tariff.view', Icons.sell_rounded, 'Prices', 'Tariffs and off-peak times', () => const TariffsScreen()),
   PartnerSection('outlet.read', Icons.storefront_rounded, 'Outlets', 'Stations, swap points and connectors',
       () => const OutletsScreen()),
+  PartnerSection('earnings.read', Icons.currency_rupee_rounded, 'Money', 'Earnings, payouts, statements and invoices',
+      () => const EarningsScreen()),
+  PartnerSection('audit.read', Icons.history_edu_rounded, 'Activity log', 'Who changed what', () => const AuditScreen()),
   PartnerSection('team.read', Icons.group_rounded, 'Team', 'Managers and the outlets they run', () => const TeamScreen()),
 ];
 

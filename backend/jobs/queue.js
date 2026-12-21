@@ -2,8 +2,13 @@
 // on session features that a transaction pooler doesn't keep.
 const PgBoss = require('pg-boss');
 const { runMinuteSweeps } = require('./sweeps');
+const { runPayouts } = require('../services/payouts');
 
-const JOBS = [{ name: 'minute-sweeps', cron: '* * * * *', run: runMinuteSweeps }];
+const JOBS = [
+  { name: 'minute-sweeps', cron: '* * * * *', run: runMinuteSweeps },
+  // Payouts are weekly; checking hourly means a sleeping server catches up.
+  { name: 'payouts', cron: '5 * * * *', run: runPayouts },
+];
 
 async function startJobs(pool, { connectionString = process.env.DIRECT_DATABASE_URL, jobs = JOBS } = {}) {
   if (!connectionString) {

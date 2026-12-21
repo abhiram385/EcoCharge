@@ -1,9 +1,6 @@
-const HEADER = ['date', 'type', 'description', 'amount', 'energy_kwh', 'station_name'];
+const { toCsv } = require('./csv');
 
-function csvField(value) {
-  const str = value === null || value === undefined ? '' : String(value);
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
-}
+const HEADER = ['date', 'type', 'description', 'amount', 'energy_kwh', 'station_name'];
 
 function buildHistoryCsv({ transactions, sessions }) {
   const rows = [
@@ -27,11 +24,7 @@ function buildHistoryCsv({ transactions, sessions }) {
 
   rows.sort((a, b) => new Date(b.date) - new Date(a.date));
 
-  const lines = [HEADER.join(',')];
-  for (const row of rows) {
-    lines.push(HEADER.map((key) => csvField(row[key])).join(','));
-  }
-  return lines.join('\n');
+  return toCsv(HEADER, rows);
 }
 
 module.exports = { buildHistoryCsv };

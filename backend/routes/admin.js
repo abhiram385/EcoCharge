@@ -11,6 +11,7 @@ const { formatOrg } = require('./partner/orgs');
 const { formatOutlet, KINDS } = require('./partner/outlets');
 const { formatPack } = require('./partner/operations');
 const inventory = require('../services/inventory');
+const { retryPayout, sendPayout } = require('../services/payouts');
 const { text } = require('../utils/validate');
 const { HttpError, isUuid } = require('../utils/httpError');
 
@@ -138,6 +139,48 @@ router.post('/packs/:id/flag-stolen', asyncHandler(async (req, res) => {
     return flagged;
   });
   res.json({ pack: formatPack(pack) });
+}));
+
+// POST /api/admin/orgs/:id/payouts-hold { hold }
+router.post('/orgs/:id/payouts-hold', asyncHandler(async (req, res) => {
+  if (!isUuid(req.params.id)) throw new HttpError(404, 'Not found');
+  const hold = req.body.hold === true;
+  const { rows } = await pool.query(
+    'UPDATE retailer_orgs SET payouts_on_hold = $2 WHERE id = $1 RETURNING id',
+    [req.params.id, hold]
+  );
+  if (rows.length === 0) throw new HttpError(404, 'Not found');
+  await audit(pool, {
+    actor: req.user.id, orgId: req.params.id, action: 'org.payouts_hold', entity: 'org', entityId: req.params.id,
+    after: { hold },
+  });
+  res.json({ payoutsOnHold: hold });
+}));
+
+// GET /api/admin/payouts — the ones that failed
+router.get('/payouts', asyncHandler(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT p.id, p.net, p.attempts, p.last_error, p.period_end, o.display_name
+       FROM payouts p JOIN retailer_orgs o ON o.id = p.org_id WHERE p.status = 'failed' ORDER BY p.updated_at DESC`
+  );
+  res.json({
+    payouts: rows.map((r) => ({
+      id: r.id, orgName: r.display_name, net: Number(r.net), attempts: r.attempts, error: r.last_error, periodEnd: r.period_end,
+    })),
+  });
+}));
+
+// POST /api/admin/payouts/:id/retry
+router.post('/payouts/:id/retry', asyncHandler(async (req, res) => {
+  if (!isUuid(req.params.id)) throw new HttpError(404, 'Not found');
+  const payout = await retryPayout(pool, req.params.id);
+  if (!payout) throw new HttpError(409, 'Only a failed payout with a payout account can be retried');
+  await audit(pool, {
+    actor: req.user.id, orgId: payout.org_id, action: 'payout.retry', entity: 'payout', entityId: payout.id,
+  });
+  await sendPayout(pool, payout);
+  const { rows } = await pool.query('SELECT status, last_error FROM payouts WHERE id = $1', [payout.id]);
+  res.json({ status: rows[0].status, error: rows[0].last_error });
 }));
 
 module.exports = router;

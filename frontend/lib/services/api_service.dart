@@ -132,6 +132,10 @@ class ApiService {
       throw OfflineException("You're offline. Exporting needs an internet connection.");
     }
     final res = await _call('GET', _uri(path, query));
+    if (res.statusCode == 202) {
+      // Too big to send now: the server is preparing it behind a link.
+      throw ExportPending('$baseUrl${jsonDecode(res.body)['url']}');
+    }
     if (res.statusCode != 200) {
       throw ApiException('Could not export the file', statusCode: res.statusCode);
     }
@@ -454,6 +458,12 @@ class ApiService {
       }
     }
   }
+}
+
+/// A large export that will be ready at [url] shortly.
+class ExportPending implements Exception {
+  final String url;
+  ExportPending(this.url);
 }
 
 class ApiException implements Exception {

@@ -83,6 +83,12 @@ DO $$ BEGIN
     CHECK (status IN ('pending', 'transferred', 'settled', 'failed'));
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+-- transfer_key is the idempotency key of the current attempt: kept while the
+-- outcome is unknown, replaced only after a definite failure.
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS transfer_key UUID NOT NULL DEFAULT uuid_generate_v4();
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS transfer_account VARCHAR(40);
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS recovered NUMERIC(12,2) NOT NULL DEFAULT 0;
+
 -- A journal can be paid out once, whatever happens to the job.
 CREATE TABLE IF NOT EXISTS payout_items (
     journal_id UUID PRIMARY KEY REFERENCES ledger_journals(id),
@@ -102,6 +108,9 @@ CREATE TABLE IF NOT EXISTS refunds (
     automatic BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Sent by the app with each refund, so a double tap refunds once.
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS request_key VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refunds_request ON refunds(org_id, request_key);
 CREATE INDEX IF NOT EXISTS idx_refunds_org ON refunds(org_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_refunds_session ON refunds(session_id);
 CREATE INDEX IF NOT EXISTS idx_refunds_swap ON refunds(swap_id);

@@ -17,6 +17,8 @@ const historyRoutes = require('./routes/history');
 const partnerRoutes = require('./routes/partner');
 const adminRoutes = require('./routes/admin');
 const notificationRoutes = require('./routes/notifications');
+const webhookRoutes = require('./routes/webhooks');
+const exportRoutes = require('./routes/exports');
 
 const app = express();
 
@@ -35,7 +37,10 @@ app.use((req, _res, next) => {
   next();
 });
 if (process.env.NODE_ENV !== 'test') {
-  app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+  // Export links carry their token in the address, so they aren't logged.
+  app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev', {
+    skip: (req) => req.originalUrl.startsWith('/api/exports/'),
+  }));
 }
 
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'ecocharge-backend' }));
@@ -53,6 +58,8 @@ app.use('/api/history', historyRoutes);
 app.use('/api/partner', partnerRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/webhooks', webhookRoutes);
+app.use('/api/exports', exportRoutes);
 
 // Centralized error handler
 app.use((err, req, res, next) => {
