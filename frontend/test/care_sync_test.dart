@@ -2,6 +2,9 @@ import 'package:ecocharge/care/care_models.dart';
 import 'package:ecocharge/care/care_remote.dart';
 import 'package:ecocharge/care/care_store.dart';
 import 'package:ecocharge/providers/auth_provider.dart';
+import 'package:ecocharge/screens/splash_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -81,5 +84,22 @@ void main() {
     await auth.logout();
     await auth.bootstrap();
     expect(auth.user, isNull);
+  });
+
+  testWidgets('the loading screen restores who is signed in', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'ecocharge_auth_token': 'abc',
+      'ecocharge_user': '{"id":"u1","phone":"+919800000000","name":"Ravi","walletBalance":5}',
+    });
+    final auth = AuthProvider();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: auth,
+      child: const MaterialApp(home: SplashScreen()),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(auth.user?.name, 'Ravi');
+    // Leave before it moves on to the home screen.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 }

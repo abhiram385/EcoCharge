@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../widgets/aero/aero_background.dart';
@@ -51,6 +53,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     try {
       final check = widget.sessionCheck ?? () => ApiService().isLoggedIn;
       loggedIn = await check().timeout(const Duration(seconds: 2));
+      // Say who is signed in before the first screen asks.
+      if (loggedIn && mounted) await context.read<AuthProvider?>()?.bootstrap();
     } catch (e) {
       debugPrint('SplashScreen: session check failed: $e');
       if (mounted) setState(() => _error = '$e');
