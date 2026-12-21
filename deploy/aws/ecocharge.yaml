@@ -208,7 +208,8 @@ Resources:
             if (!env.JWT_SECRET) throw new Error('/ecocharge/env has no JWT_SECRET');
             const url = 'postgresql://ecocharge:' + encodeURIComponent(password) + '@' + info.DB_HOST + ':5432/ecocharge';
             fs.writeFileSync('/etc/ecocharge/new-database-url', url, { mode: 0o600 });
-            Object.assign(env, { DATABASE_URL: url, DATABASE_SSL: 'true', NODE_ENV: 'production', PORT: '4000', TRUST_PROXY: '1' });
+            // The job queue needs a direct connection; here that is the same one.
+            Object.assign(env, { DATABASE_URL: url, DIRECT_DATABASE_URL: url, DATABASE_SSL: 'true', NODE_ENV: 'production', PORT: '4000', TRUST_PROXY: '1' });
             const text = Object.entries(env).map(([k, v]) => line(k, v)).join('');
             fs.writeFileSync('/opt/ecocharge/backend/.env', text, { mode: 0o640 });
           })().catch((e) => {
@@ -244,7 +245,7 @@ Resources:
           trap 'rm -rf "$work"; systemctl start ecocharge' EXIT
           echo 'Reading the old database...'
           pg_dump "$OLD" --no-owner --no-privileges --no-publications --no-subscriptions \
-            --exclude-schema='neon*' --exclude-extension='neon*' -f "$work/data.sql"
+            --exclude-schema='neon*' --exclude-schema=pgboss --exclude-extension='neon*' -f "$work/data.sql"
           systemctl stop ecocharge
           echo 'Writing the new database...'
           { echo 'SET client_min_messages = warning; DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;'; cat "$work/data.sql"; } |

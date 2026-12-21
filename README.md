@@ -184,6 +184,9 @@ Staff routes, under `/api/admin`: `applications` (+ `/:id/approve`, `/:id/reject
 `outlets` (+ `/:id/approve`, `/:id/reject`), `packs` (+ `/:id/flag-stolen`),
 `orgs/:id/payouts-hold`, `payouts` (+ `/:id/retry`).
 
+To try everything on an emulated phone with made-up data, see
+[tools/demo](tools/demo/README.md).
+
 ## Frontend setup
 
 Requires Flutter 3.x installed.

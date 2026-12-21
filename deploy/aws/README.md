@@ -34,6 +34,10 @@ Render and Neon keep running until the last step.
 
    It should end with `Copy complete.`
 
+The server sets `DIRECT_DATABASE_URL` itself, so background jobs run. Do not
+include `EXPOSE_OTP_IN_RESPONSE=true` in `/ecocharge/env`: with it, anyone who
+knows a phone number can sign in as it.
+
 ## Switching over
 
 Do this in one sitting: anything saved on Render after the last copy is lost.
