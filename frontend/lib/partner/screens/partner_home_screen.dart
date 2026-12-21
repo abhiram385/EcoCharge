@@ -1,0 +1,102 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../theme/app_theme.dart';
+import '../partner_api.dart';
+import '../partner_provider.dart';
+import 'outlets_screen.dart';
+import 'partner_ui.dart';
+import 'team_screen.dart';
+
+/// One entry on the partner home, shown only if the role allows [action].
+class PartnerSection {
+  final String action;
+  final IconData icon;
+  final String title;
+  final String detail;
+  final Widget Function() screen;
+  const PartnerSection(this.action, this.icon, this.title, this.detail, this.screen);
+}
+
+final partnerSections = <PartnerSection>[
+  PartnerSection('outlet.read', Icons.storefront_rounded, 'Outlets', 'Stations, swap points and connectors',
+      () => const OutletsScreen()),
+  PartnerSection('team.read', Icons.group_rounded, 'Team', 'Managers and the outlets they run', () => const TeamScreen()),
+];
+
+class PartnerHomeScreen extends StatelessWidget {
+  const PartnerHomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final partner = context.watch<PartnerProvider>();
+    final current = partner.current;
+    return PartnerPage(
+      title: 'Partner',
+      actions: [
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: () => context.read<PartnerProvider>().load(),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          for (final invite in partner.invites)
+            Panel(children: [
+              Heading('${invite.orgName} invited you'),
+              const Note('Accept to manage their outlets.'),
+              TextButton(
+                onPressed: () async {
+                  await runPartnerAction(context, () => PartnerApi().post('/invites/${invite.id}/accept'),
+                      done: 'You are on the team');
+                  if (context.mounted) await context.read<PartnerProvider>().load();
+                },
+                child: const Text('Accept'),
+              ),
+            ]),
+          if (partner.active.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final m in partner.active)
+                  ChoiceChip(
+                    label: Text('${m.orgName} (${m.roleLabel})'),
+                    selected: m.orgId == current?.orgId,
+                    onSelected: (_) => context.read<PartnerProvider>().select(m.orgId),
+                  ),
+              ]),
+            ),
+          if (current != null) ...[
+            Panel(children: [
+              Heading(current.orgName),
+              Note(current.roleLabel),
+              if (current.orgStatus == 'applied') const Note('Your application is being reviewed.'),
+              if (current.orgStatus == 'suspended')
+                Note('Suspended: ${current.orgStatusReason ?? 'contact EcoCharge'}', color: AppColors.error),
+            ]),
+            for (final section in partnerSections)
+              if (partner.can(section.action))
+                Panel(
+                  onTap: () => openPartner(context, PartnerGuard(action: section.action, builder: (_) => section.screen())),
+                  children: [
+                    Row(children: [
+                      Icon(section.icon, color: AppColors.skyBlue),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Heading(section.title),
+                          Note(section.detail),
+                        ]),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+                    ]),
+                  ],
+                ),
+          ] else if (partner.invites.isEmpty)
+            const Note('You are not part of a partner organisation yet.'),
+        ],
+      ),
+    );
+  }
+}

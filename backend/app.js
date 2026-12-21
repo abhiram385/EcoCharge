@@ -14,6 +14,9 @@ const swapRoutes = require('./routes/swap');
 const dashboardRoutes = require('./routes/dashboard');
 const trackerRoutes = require('./routes/tracker');
 const historyRoutes = require('./routes/history');
+const partnerRoutes = require('./routes/partner');
+const adminRoutes = require('./routes/admin');
+const notificationRoutes = require('./routes/notifications');
 
 const app = express();
 
@@ -47,6 +50,9 @@ app.use('/api/swap', swapRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/tracker', trackerRoutes);
 app.use('/api/history', historyRoutes);
+app.use('/api/partner', partnerRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Centralized error handler
 app.use((err, req, res, next) => {

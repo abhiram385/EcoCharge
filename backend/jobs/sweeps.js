@@ -2,6 +2,7 @@
 // works from timestamps, so a server that slept for hours catches up correctly.
 const { computeCharge } = require('../utils/sessionMath');
 const { finalizeSession } = require('../utils/sessionFinalize');
+const { sendPendingSms } = require('../services/notify');
 
 /// Ends sessions that have reached their target, billed up to that moment.
 async function autoStopSessions(pool, now = new Date()) {
@@ -28,7 +29,10 @@ async function autoStopSessions(pool, now = new Date()) {
   return stopped;
 }
 
-const MINUTE_SWEEPS = [['auto-stop', autoStopSessions]];
+const MINUTE_SWEEPS = [
+  ['auto-stop', autoStopSessions],
+  ['notifications', sendPendingSms],
+];
 
 /// Runs every minute-level sweep; one failing doesn't stop the others.
 async function runMinuteSweeps(pool, now = new Date()) {

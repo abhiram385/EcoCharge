@@ -81,3 +81,13 @@ price and power stored on each session; server-side auto-stop on pg-boss;
 append-only audit log. Tests run against a real PostgreSQL 17.
 
 **Next:** partners, outlets, permissions and the partner mode shell.
+
+### Phase 1 — shipped
+
+One permissions map and `authorize`; applications, staff approval, teams and
+invites; outlets, pack types and connectors with a draft → review → live
+lifecycle; maintenance that cancels bookings and tells riders; riders see live
+outlets only; partner mode in the app (home, outlets, team, staff approvals) and
+a rider notifications screen. An isolation test walks every partner route.
+
+**Next:** live operations, booking holds and no-shows, tariffs, pack inventory.

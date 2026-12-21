@@ -29,6 +29,7 @@ router.get('/nearby', asyncHandler(async (req, res) => {
            sin(radians($1)) * sin(radians(sp.latitude))
          )) AS distance_km
        FROM swap_points sp
+       WHERE ${visible('sp')}
      ) sub
      WHERE distance_km <= $3
      ORDER BY distance_km ASC
@@ -43,7 +44,7 @@ router.get('/nearby', asyncHandler(async (req, res) => {
 router.get('/:id', asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const pointResult = await pool.query('SELECT * FROM swap_points WHERE id = $1', [id]);
+  const pointResult = await pool.query(`SELECT * FROM swap_points sp WHERE sp.id = $1 AND ${visible('sp')}`, [id]);
   if (pointResult.rows.length === 0) {
     return res.status(404).json({ error: 'Swap point not found' });
   }

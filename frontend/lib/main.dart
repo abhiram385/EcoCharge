@@ -7,6 +7,7 @@ import 'providers/station_provider.dart';
 import 'providers/session_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'providers/swap_provider.dart';
+import 'partner/partner_provider.dart';
 import 'care/care_store.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth/phone_entry_screen.dart';
@@ -23,6 +24,7 @@ void _returnToSignIn() {
   if (context == null) return;
   context.read<SessionProvider>().reset();
   context.read<WalletProvider>().reset();
+  context.read<PartnerProvider>().reset();
   context.read<AuthProvider>().logout();
   navigatorKey.currentState?.pushAndRemoveUntil(
     MaterialPageRoute(builder: (_) => const PhoneEntryScreen()),
@@ -72,6 +74,7 @@ class EcoChargeApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SessionProvider()),
         ChangeNotifierProvider(create: (_) => WalletProvider()),
         ChangeNotifierProvider(create: (_) => SwapProvider()),
+        ChangeNotifierProvider(create: (_) => PartnerProvider()),
         ChangeNotifierProvider(create: (_) => CareStore()),
       ],
       child: MaterialApp(

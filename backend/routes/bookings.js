@@ -3,6 +3,7 @@ const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { checkVehicleConnectorCompatible } = require('../utils/vehicleCompat');
 const { asyncHandler } = require('../middleware/asyncHandler');
+const { visible } = require('../services/visibility');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -15,15 +16,20 @@ router.post('/', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'stationId, connectorId, slotStart, slotEnd are required' });
   }
 
-  const connector = await pool.query('SELECT * FROM connectors WHERE id = $1 AND station_id = $2', [
-    connectorId,
-    stationId,
-  ]);
+  const connector = await pool.query(
+    `SELECT c.* FROM connectors c JOIN stations s ON s.id = c.station_id
+      WHERE c.id = $1 AND c.station_id = $2 AND ${visible('s')}`,
+    [connectorId, stationId]
+  );
   if (connector.rows.length === 0) {
     return res.status(404).json({ error: 'Connector not found at this station' });
   }
-  if (connector.rows[0].status === 'offline') {
+  const { status, status_until: backAt } = connector.rows[0];
+  if (status === 'offline') {
     return res.status(409).json({ error: 'This connector is currently offline' });
+  }
+  if (status === 'maintenance' && !(new Date(slotStart) >= new Date(backAt))) {
+    return res.status(409).json({ error: 'This connector is under maintenance at that time' });
   }
 
   const compat = await checkVehicleConnectorCompatible(pool, {

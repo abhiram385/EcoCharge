@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
+const { visible } = require('../services/visibility');
 
 const router = express.Router();
 
@@ -27,6 +28,7 @@ router.get('/nearby', requireAuth, asyncHandler(async (req, res) => {
            sin(radians($1)) * sin(radians(s.latitude))
          )) AS distance_km
        FROM stations s
+       WHERE ${visible('s')}
      ) sub
      WHERE distance_km <= $3
      ORDER BY distance_km ASC
@@ -41,7 +43,7 @@ router.get('/nearby', requireAuth, asyncHandler(async (req, res) => {
 router.get('/:id', requireAuth, asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const stationResult = await pool.query('SELECT * FROM stations WHERE id = $1', [id]);
+  const stationResult = await pool.query(`SELECT * FROM stations s WHERE s.id = $1 AND ${visible('s')}`, [id]);
   if (stationResult.rows.length === 0) {
     return res.status(404).json({ error: 'Station not found' });
   }
@@ -80,6 +82,8 @@ function formatConnector(row) {
     powerKw: Number(row.power_kw),
     pricePerKwh: Number(row.price_per_kwh),
     status: row.status,
+    statusReason: row.status_reason || undefined,
+    statusUntil: row.status_until || undefined,
   };
 }
 

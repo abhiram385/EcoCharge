@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
+const { visible } = require('../services/visibility');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -26,7 +27,7 @@ router.get('/', asyncHandler(async (req, res) => {
   );
 
   const chargeKwhResult = await pool.query(
-    "SELECT COALESCE(SUM(energy_kwh), 0) AS kwh FROM charging_sessions WHERE user_id = $1 AND status = 'completed'",
+    "SELECT COALESCE(SUM(energy_kwh), 0) AS kwh FROM charging_sessions WHERE user_id = $1 AND status IN ('completed', 'stopped')",
     [req.user.id]
   );
   const swapKwhResult = await pool.query(
@@ -57,7 +58,7 @@ async function getSuggestedStation(userId, lat, lng) {
   const frequent = await pool.query(
     `SELECT s.*, count(*) AS visit_count
      FROM charging_sessions cs JOIN stations s ON s.id = cs.station_id
-     WHERE cs.user_id = $1
+     WHERE cs.user_id = $1 AND ${visible('s')}
      GROUP BY s.id
      ORDER BY visit_count DESC, s.name ASC
      LIMIT 1`,
@@ -80,6 +81,7 @@ async function getSuggestedStation(userId, lat, lng) {
            sin(radians($1)) * sin(radians(s.latitude))
          )) AS distance_km
        FROM stations s
+       WHERE ${visible('s')}
      ) sub
      ORDER BY distance_km ASC
      LIMIT 1`,
