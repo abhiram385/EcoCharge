@@ -41,6 +41,19 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> saveName(String name) async {
+    error = null;
+    try {
+      user = AppUser.fromJson((await _api.updateName(name))['user']);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> verifyOtp(String phone, String code) async {
     isLoading = true;
     error = null;

@@ -88,6 +88,14 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   res.json({ user: formatUser(rows[0]) });
 }));
 
+// PATCH /api/auth/me { name } — only ever the signed-in person's own name.
+router.patch('/me', requireAuth, asyncHandler(async (req, res) => {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 60) throw new HttpError(400, 'Enter a name of up to 60 characters');
+  const { rows } = await pool.query('UPDATE users SET name = $1 WHERE id = $2 RETURNING *', [name, req.user.id]);
+  res.json({ user: formatUser(rows[0]) });
+}));
+
 // POST /api/auth/step-up {}        sends a code to the signed-in phone
 // POST /api/auth/step-up { code }  marks this device as freshly verified
 router.post('/step-up', requireAuth, asyncHandler(async (req, res) => {

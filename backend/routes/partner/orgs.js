@@ -116,7 +116,11 @@ router.get('/me', asyncHandler(async (req, res) => {
       outlets: row.status === 'active' ? await assignedOutlets(pool, row.id) : null,
     });
   }
-  res.json({ memberships, isAdmin: await isPlatformAdmin(pool, req.user.id) });
+  res.json({
+    memberships,
+    isAdmin: await isPlatformAdmin(pool, req.user.id),
+    isManufacturer: (await pool.query('SELECT 1 FROM manufacturers WHERE user_id = $1', [req.user.id])).rows.length > 0,
+  });
 }));
 
 // GET /api/partner/orgs/:orgId
@@ -310,7 +314,7 @@ router.post('/invites/:id/accept', asyncHandler(async (req, res) => {
     });
     if (updated.invited_by) {
       await notify(client, updated.invited_by, {
-        kind: 'team', title: 'Invite accepted', body: `${user.name || 'Your manager'} has joined your team.`,
+        kind: 'team', audience: 'retailer', title: 'Invite accepted', body: `${user.name || 'Your manager'} has joined your team.`,
       });
     }
     return updated;

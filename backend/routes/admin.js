@@ -17,6 +17,7 @@ const { HttpError, isUuid } = require('../utils/httpError');
 
 const router = express.Router();
 router.use(requireAuth, authorizeAdmin);
+router.use(require('./adminPeople'));
 
 // GET /api/admin/applications
 router.get('/applications', asyncHandler(async (req, res) => {

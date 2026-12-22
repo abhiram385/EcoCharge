@@ -65,6 +65,16 @@ const need = require('module').createRequire(path.join(root, 'package.json'));
             ($1, 'Ather', '450X', 'Type2', 'TS 10 EF 9012', 3.5, 20, true)`, [owner.user_id]);
   await withTransaction(pool, (client) => postJournal(client, { kind: 'topup', key: 'demo-topup', entries: [
     { account: 'gateway_clearing', debit: 100000 }, { account: 'rider_wallet', owner: owner.user_id, credit: 100000 }] }));
+  // One number per role. The customer gets the history above, plus the vehicles and money.
+  const buyer = (await pool.query("SELECT user_id FROM care_tickets LIMIT 1")).rows[0].user_id;
+  await pool.query("UPDATE users SET phone = '+919800000001' WHERE id = $1", [buyer]);
+  await pool.query('UPDATE vehicles SET user_id = $1 WHERE user_id = $2', [buyer, owner.user_id]);
+  await withTransaction(pool, (client) => postJournal(client, { kind: 'topup', key: 'demo-buyer', entries: [
+    { account: 'gateway_clearing', debit: 100000 }, { account: 'rider_wallet', owner: buyer, credit: 100000 }] }));
+  const maker = (await pool.query("INSERT INTO users (phone) VALUES ('+919800000003') RETURNING id")).rows[0].id;
+  await pool.query('INSERT INTO manufacturers (user_id) VALUES ($1)', [maker]);
+  const boss = (await pool.query("INSERT INTO users (phone, name) VALUES ('+919800000009', 'Super Admin') RETURNING id")).rows[0].id;
+  await pool.query('INSERT INTO platform_admins (user_id) VALUES ($1)', [boss]);
   // This computer only: the sign-in codes are on show. The emulator still reaches
   // it, through its 10.0.2.2 alias for this machine.
   app.listen(PORT, '127.0.0.1', () => console.log('READY'));

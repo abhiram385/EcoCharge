@@ -111,7 +111,7 @@ router.post('/tariffs/:id/approve', authorize('tariff.set', on('tariff')), async
       entityId: approved.id, after: formatTariff(approved),
     });
     await notify(client, approved.proposed_by, {
-      kind: 'tariff', title: 'Price approved', body: `Your price of ₹${Number(approved.price)} was approved.`,
+      kind: 'tariff', audience: 'retailer', title: 'Price approved', body: `Your price of ₹${Number(approved.price)} was approved.`,
     });
     return approved;
   });

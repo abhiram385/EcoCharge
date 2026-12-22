@@ -22,8 +22,9 @@ const formatPreferences = (row) =>
 // GET /api/notifications
 router.get('/', asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
-    [req.user.id]
+    `SELECT * FROM notifications WHERE user_id = $1 AND ($2::text IS NULL OR audience = $2)
+      ORDER BY created_at DESC LIMIT 50`,
+    [req.user.id, ['customer', 'retailer'].includes(req.query.audience) ? req.query.audience : null]
   );
   res.json({
     notifications: rows.map((r) => ({

@@ -8,7 +8,8 @@ import '../theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../widgets/aero/aero_background.dart';
 import 'auth/phone_entry_screen.dart';
-import 'hub/landing_hub_screen.dart';
+import '../roles/app_role.dart';
+import '../roles/role_home.dart';
 
 class SplashScreen extends StatefulWidget {
   /// Overridable so tests can drive the slow / failing paths without a
@@ -54,6 +55,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       final check = widget.sessionCheck ?? () => ApiService().isLoggedIn;
       loggedIn = await check().timeout(const Duration(seconds: 2));
       // Say who is signed in before the first screen asks.
+      if (loggedIn) await SignInRole.restore();
       if (loggedIn && mounted) await context.read<AuthProvider?>()?.bootstrap();
     } catch (e) {
       debugPrint('SplashScreen: session check failed: $e');
@@ -69,7 +71,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     _backstop?.cancel();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => loggedIn ? const LandingHubScreen() : const PhoneEntryScreen(),
+        builder: (_) => loggedIn ? roleHome() : const PhoneEntryScreen(),
       ),
     );
   }

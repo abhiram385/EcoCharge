@@ -1,3 +1,4 @@
+import '../../roles/app_role.dart';
 import 'package:flutter/material.dart';
 import '../../partner/screens/partner_ui.dart';
 import '../../services/api_service.dart';
@@ -39,7 +40,7 @@ class NotificationsScreen extends StatelessWidget {
         ),
       ],
       child: PartnerList<List<dynamic>>(
-        load: () async => (await api.getJson('/api/notifications'))['notifications'] as List,
+        load: () async => (await api.getJson('/api/notifications?audience=${SignInRole.current.name}'))['notifications'] as List,
         children: (context, notes, reload) => [
           if (notes.isEmpty) const Note('Nothing yet.'),
           for (final n in notes)

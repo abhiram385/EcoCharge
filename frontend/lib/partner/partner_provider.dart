@@ -32,6 +32,7 @@ class PartnerProvider extends ChangeNotifier {
 
   List<Membership> memberships = [];
   bool isAdmin = false;
+  bool isManufacturer = false;
   bool loaded = false;
   String? error;
   String? _selectedOrgId;
@@ -59,6 +60,7 @@ class PartnerProvider extends ChangeNotifier {
           .map((m) => Membership.fromJson(m as Map<String, dynamic>))
           .toList();
       isAdmin = data['isAdmin'] == true;
+      isManufacturer = data['isManufacturer'] == true;
       error = null;
     } catch (e) {
       error = e.toString();
@@ -70,6 +72,7 @@ class PartnerProvider extends ChangeNotifier {
   void reset() {
     memberships = [];
     isAdmin = false;
+    isManufacturer = false;
     loaded = false;
     error = null;
     _selectedOrgId = null;

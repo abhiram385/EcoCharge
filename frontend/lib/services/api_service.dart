@@ -231,6 +231,12 @@ class ApiService {
     return await send('POST', '/api/auth/request-otp', body: {'phone': phone});
   }
 
+  Future<Map<String, dynamic>> updateName(String name) async {
+    final Map<String, dynamic> data = await send('PATCH', '/api/auth/me', body: {'name': name});
+    await (await SharedPreferences.getInstance()).setString(_userKey, jsonEncode(data['user']));
+    return data;
+  }
+
   Future<Map<String, dynamic>> verifyOtp(String phone, String code, {String? name}) async {
     final Map<String, dynamic> data = await send('POST', '/api/auth/verify-otp', body: {
       'phone': phone,

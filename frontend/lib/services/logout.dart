@@ -4,6 +4,7 @@ import '../providers/auth_provider.dart';
 import '../providers/session_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../partner/partner_provider.dart';
+import '../roles/app_role.dart';
 import '../screens/auth/phone_entry_screen.dart';
 
 /// Asks first (signing back in needs a new SMS code), then signs out, forgets
@@ -29,6 +30,7 @@ Future<void> confirmAndLogout(BuildContext context) async {
   context.read<WalletProvider>().reset();
   context.read<PartnerProvider?>()?.reset();
   await auth.logout();
+  await SignInRole.save(SignInRole.customer);
   navigator.pushAndRemoveUntil(
     MaterialPageRoute(builder: (_) => const PhoneEntryScreen()),
     (route) => false,

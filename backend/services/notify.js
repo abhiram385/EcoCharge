@@ -10,14 +10,14 @@ const PREFERENCE = {
   review: 'reviews',
 };
 
-async function notify(db, userId, { kind, title, body }) {
+async function notify(db, userId, { kind, title, body, audience = 'customer' }) {
   const { rows } = await db.query('SELECT * FROM notification_preferences WHERE user_id = $1', [userId]);
   const prefs = rows[0];
   const column = PREFERENCE[kind];
   if (prefs && column && prefs[column] === false) return;
   await db.query(
-    'INSERT INTO notifications (user_id, kind, title, body, send_sms) VALUES ($1, $2, $3, $4, $5)',
-    [userId, kind, title, body, prefs ? prefs.sms : true]
+    'INSERT INTO notifications (user_id, kind, title, body, send_sms, audience) VALUES ($1, $2, $3, $4, $5, $6)',
+    [userId, kind, title, body, prefs ? prefs.sms : true, audience]
   );
 }
 
@@ -30,7 +30,7 @@ async function notifyOutletTeam(db, { orgId, stationId = null, swapPointId = nul
         AND (m.role = 'retailer' OR mo.station_id = $2 OR mo.swap_point_id = $3)`,
     [orgId, stationId, swapPointId]
   );
-  for (const row of rows) await notify(db, row.user_id, message);
+  for (const row of rows) await notify(db, row.user_id, { ...message, audience: 'retailer' });
 }
 
 /// Sends the SMS copy of notifications not yet sent. Claimed first, so two

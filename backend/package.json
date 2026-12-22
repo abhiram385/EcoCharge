@@ -11,7 +11,8 @@
     "db:verify": "node db/verify.js",
     "db:peek": "node db/peek.js",
     "test": "jest",
-    "db:make-admin": "node db/makeAdmin.js"
+    "db:make-admin": "node db/makeAdmin.js",
+    "db:make-manufacturer": "node db/makeManufacturer.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

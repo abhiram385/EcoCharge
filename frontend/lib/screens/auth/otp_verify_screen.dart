@@ -7,12 +7,14 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/aero/aero_background.dart';
 import '../../widgets/aero/glass_panel.dart';
 import '../../widgets/aero/energy_orb_button.dart';
-import '../hub/landing_hub_screen.dart';
+import '../../roles/app_role.dart';
+import '../../roles/role_home.dart';
 
 class OtpVerifyScreen extends StatefulWidget {
   final String phone;
+  final SignInRole role;
   final String? devOtp;
-  const OtpVerifyScreen({super.key, required this.phone, this.devOtp});
+  const OtpVerifyScreen({super.key, required this.phone, this.role = SignInRole.customer, this.devOtp});
 
   @override
   State<OtpVerifyScreen> createState() => _OtpVerifyScreenState();
@@ -37,8 +39,10 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
     final ok = await auth.verifyOtp(widget.phone, _code);
     if (!mounted) return;
     if (ok) {
+      await SignInRole.save(widget.role);
+      if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LandingHubScreen()),
+        MaterialPageRoute(builder: (_) => roleHome()),
         (route) => false,
       );
     } else {

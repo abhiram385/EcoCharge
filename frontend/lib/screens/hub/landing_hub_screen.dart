@@ -23,11 +23,6 @@ import '../../widgets/motion/origin_menu.dart';
 import '../../widgets/motion/skeleton.dart';
 import '../history/history_screen.dart';
 import '../notifications/notifications_screen.dart';
-import '../../partner/partner_provider.dart';
-import '../../partner/screens/admin_screen.dart';
-import '../../partner/screens/apply_screen.dart';
-import '../../partner/screens/partner_home_screen.dart';
-import '../../partner/screens/partner_ui.dart';
 
 /// The screen shown right after login: a real dashboard rather than a bare
 /// nav menu — balance, vehicles with their live battery level, a rough CO2
@@ -59,7 +54,6 @@ class _LandingHubScreenState extends State<LandingHubScreen> with ReloadOnReconn
     setState(() => _loading = true);
     final userId = context.read<AuthProvider>().user?.id;
     if (userId != null) context.read<CareStore>().load(userId);
-    unawaited(context.read<PartnerProvider?>()?.load() ?? Future<void>.value());
     double? lat;
     double? lng;
     try {
@@ -109,8 +103,6 @@ class _LandingHubScreenState extends State<LandingHubScreen> with ReloadOnReconn
     final Widget screen = switch (action) {
       'vehicles' => const ManageVehiclesScreen(),
       'notifications' => const NotificationsScreen(),
-      'apply' => const ApplyScreen(),
-      'staff' => PartnerGuard(adminOnly: true, builder: (_) => const AdminScreen()),
       _ => const HistoryScreen(isActive: true),
     };
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen)).then((_) {
@@ -127,7 +119,6 @@ class _LandingHubScreenState extends State<LandingHubScreen> with ReloadOnReconn
     final impact = _data?['impact'] as Map<String, dynamic>?;
     final suggestedStation = _data?['suggestedStation'] as Map<String, dynamic>?;
     final newAlerts = context.watch<CareStore>().unacknowledgedCount;
-    final partner = context.watch<PartnerProvider?>();
 
     return Scaffold(
       body: AeroBackground(
@@ -165,10 +156,6 @@ class _LandingHubScreenState extends State<LandingHubScreen> with ReloadOnReconn
                         const OriginMenuItem(value: 'vehicles', icon: Icons.directions_car_filled_rounded, label: 'My vehicles'),
                         const OriginMenuItem(value: 'history', icon: Icons.history_rounded, label: 'History'),
                         const OriginMenuItem(value: 'notifications', icon: Icons.notifications_rounded, label: 'Notifications'),
-                        if (partner != null && partner.memberships.isEmpty)
-                          const OriginMenuItem(value: 'apply', icon: Icons.handshake_rounded, label: 'Become a partner'),
-                        if (partner?.isAdmin == true)
-                          const OriginMenuItem(value: 'staff', icon: Icons.verified_user_rounded, label: 'Staff approvals'),
                         const OriginMenuItem(value: 'logout', icon: Icons.logout_rounded, label: 'Log out', destructive: true),
                       ],
                       onSelected: _onAccountAction,
@@ -176,22 +163,6 @@ class _LandingHubScreenState extends State<LandingHubScreen> with ReloadOnReconn
                   ],
                 ),
                 const SizedBox(height: 20),
-                // Only for people the server says belong to an organisation.
-                if (partner != null && partner.memberships.isNotEmpty)
-                  Panel(
-                    onTap: () => openPartner(context, const PartnerHomeScreen()).then((_) {
-                      if (mounted) _load();
-                    }),
-                    children: [
-                      Row(children: [
-                        const Icon(Icons.swap_horiz_rounded, color: AppColors.leafDark),
-                        const SizedBox(width: 12),
-                        const Expanded(child: Heading('Switch to Partner')),
-                        if (partner.invites.isNotEmpty) Chip(label: Text('${partner.invites.length} invite')),
-                        const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-                      ]),
-                    ],
-                  ),
                 SkeletonHandoff(
                   loading: _loading && _data == null,
                   skeleton: const _HubSkeleton(),

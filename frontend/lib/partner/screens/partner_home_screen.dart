@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
+import '../../screens/notifications/notifications_screen.dart';
+import '../../services/logout.dart';
+import '../../providers/auth_provider.dart';
 import '../partner_api.dart';
 import '../partner_provider.dart';
+import 'apply_screen.dart';
 import 'audit_screen.dart';
 import 'earnings_screen.dart';
 import 'live_screen.dart';
@@ -67,8 +71,18 @@ class PartnerHomeScreen extends StatelessWidget {
     final partner = context.watch<PartnerProvider>();
     final current = partner.current;
     return PartnerPage(
-      title: 'Partner',
+      title: 'Retailer',
       actions: [
+        IconButton(
+          tooltip: 'Notifications',
+          onPressed: () => openPartner(context, const NotificationsScreen()),
+          icon: const Icon(Icons.notifications_rounded),
+        ),
+        IconButton(
+          tooltip: 'Log out',
+          onPressed: () => confirmAndLogout(context),
+          icon: const Icon(Icons.logout_rounded),
+        ),
         IconButton(
           tooltip: 'Refresh',
           onPressed: () => context.read<PartnerProvider>().load(),
@@ -78,6 +92,10 @@ class PartnerHomeScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Heading('Hey ${context.watch<AuthProvider?>()?.user?.name ?? 'there'}'),
+          ),
           for (final invite in partner.invites)
             Panel(children: [
               Heading('${invite.orgName} invited you'),
@@ -130,7 +148,13 @@ class PartnerHomeScreen extends StatelessWidget {
                   ],
                 ),
           ] else if (partner.invites.isEmpty)
+            ...[
             const Note('You are not part of a partner organisation yet.'),
+            TextButton(
+              onPressed: () => openPartner(context, const ApplyScreen()),
+              child: const Text('Become a partner'),
+            ),
+          ],
         ],
       ),
     );

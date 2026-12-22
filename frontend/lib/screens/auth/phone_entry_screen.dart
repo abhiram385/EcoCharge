@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/aero/aero_background.dart';
 import '../../widgets/aero/glass_panel.dart';
 import '../../widgets/aero/energy_orb_button.dart';
+import '../../roles/app_role.dart';
 import 'otp_verify_screen.dart';
 
 class PhoneEntryScreen extends StatefulWidget {
@@ -19,6 +20,8 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
   final _controller = TextEditingController();
   String _countryCode = '+91';
 
+  SignInRole _role = SignInRole.customer;
+
   Future<void> _sendOtp() async {
     final phone = '$_countryCode${_controller.text.trim()}';
     final auth = context.read<AuthProvider>();
@@ -27,7 +30,7 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
     if (ok) {
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => OtpVerifyScreen(phone: phone, devOtp: auth.lastDevOtp),
+          builder: (_) => OtpVerifyScreen(phone: phone, devOtp: auth.lastDevOtp, role: _role),
         ),
       );
     } else {
@@ -64,7 +67,7 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  "Let's get you\ncharged up",
+                  "Log in or\nsign up",
                   style: GoogleFonts.baloo2(
                     color: AppColors.deepAzure,
                     fontSize: 30,
@@ -109,6 +112,19 @@ class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<SignInRole>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final role in SignInRole.values)
+                        ButtonSegment(value: role, label: FittedBox(child: Text(role.label))),
+                    ],
+                    selected: {_role},
+                    onSelectionChanged: (picked) => setState(() => _role = picked.first),
                   ),
                 ),
                 const SizedBox(height: 24),
