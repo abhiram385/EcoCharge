@@ -15,6 +15,7 @@ import 'screens/splash_screen.dart';
 import 'screens/auth/phone_entry_screen.dart';
 import 'services/api_service.dart';
 import 'services/connectivity_service.dart';
+import 'widgets/environment_ribbon.dart';
 import 'widgets/offline_banner.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -85,7 +86,7 @@ class EcoChargeApp extends StatelessWidget {
         navigatorKey: navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
-        builder: (context, child) => OfflineBanner(child: child!),
+        builder: (context, child) => EnvironmentRibbon(child: OfflineBanner(child: child!)),
         home: const SplashScreen(),
       ),
     );

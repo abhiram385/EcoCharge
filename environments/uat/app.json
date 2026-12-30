@@ -1,0 +1,4 @@
+{
+  "APP_ENV": "uat",
+  "API_BASE_URL": "https://replace-with-the-uat-address.invalid"
+}

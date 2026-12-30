@@ -1,0 +1,74 @@
+name: Checks
+
+on:
+  push:
+    branches: [dev, test, uat, master]
+  pull_request:
+    branches: [dev, test, uat, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  promotion:
+    name: Promotion order
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that no stage is skipped
+        env:
+          FROM: ${{ github.event.pull_request.head.ref }}
+          TO: ${{ github.event.pull_request.base.ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          case "$SAME_REPO:$FROM:$TO" in
+            *:dev | true:dev:test | true:test:uat | true:uat:master | true:hotfix/*:master)
+              echo "$FROM -> $TO is allowed" ;;
+            *)
+              echo "::error::$FROM cannot go straight to $TO. The order is dev, test, uat, master."
+              exit 1 ;;
+          esac
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  app:
+    name: App tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FLUTTER_VERSION: 3.50.4
+      FLUTTER_SHA256: 42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/flutter.tar.xz" \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo "$FLUTTER_SHA256  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c
+          tar xf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+        working-directory: frontend
+      - run: flutter analyze --no-fatal-infos
+        working-directory: frontend
+      - run: flutter test
+        working-directory: frontend

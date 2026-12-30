@@ -3,6 +3,9 @@ backend/node_modules/
 backend/.env
 backend/npm-debug.log*
 
+# Filled-in copies of environments/*/backend.env.example
+environments/**/*.env
+
 # Frontend (Flutter)
 frontend/build/
 frontend/.dart_tool/
