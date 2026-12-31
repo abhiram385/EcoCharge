@@ -9,8 +9,12 @@ industrial EV-app styling.
 
 ```
 ecocharge/
-├── backend/     Node.js + Express + PostgreSQL REST API
-└── frontend/    Flutter app (Android, iOS and web)
+├── backend/       Node.js + Express + PostgreSQL REST API
+├── frontend/      Flutter app (Android, iOS and web)
+├── environments/  Settings for DEV, TEST, UAT and PROD
+├── deploy/        AWS template
+├── docs/          Plans and specs
+└── tools/         Demo on an emulated phone
 ```
 
 ## Features
@@ -50,6 +54,11 @@ and nobody else, and the retailer is paid as a supplier. Prices include GST.
 Every movement is a balanced double-entry journal. Retailers are paid weekly
 (weeks end Monday 00:00 India time) through Razorpay Route, **test mode only**;
 bank details are held by Razorpay and never stored here.
+
+## Environments
+
+Work moves one way: `dev` → `test` → `uat` → `master` (PROD). See
+[environments](environments/README.md).
 
 ## Backend setup
 
@@ -205,10 +214,10 @@ Then:
    into the generated `ios/Runner/Info.plist`.
 3. Point the app at your backend:
    ```bash
-   flutter run --dart-define=API_BASE_URL=http://localhost:4000
+   flutter run --dart-define-from-file=../environments/dev/app.json
    ```
-   (Android emulator defaults to `http://10.0.2.2:4000` automatically if you
-   don't pass this flag — see `lib/services/api_service.dart`.)
+   Without this flag the app talks to **PROD** — see
+   `lib/services/api_service.dart`.
 
 ## Project structure (frontend)
 

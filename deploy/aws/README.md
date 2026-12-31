@@ -5,6 +5,9 @@ Postgres database. You do everything on the AWS website; no access keys needed.
 
 Render and Neon keep running until the last step.
 
+These steps are for prod. For another environment, see
+[Other environments](#other-environments).
+
 ## Before you start
 
 - The server downloads its code from GitHub `master`, so push first.
@@ -63,6 +66,20 @@ Delete Neon and Render only after a week or so without problems.
 | Apply changed settings | `sudo ecocharge-configure` |
 | Read app logs | `sudo journalctl -u ecocharge -n 100` |
 | First-boot problems | `sudo cat /var/log/ecocharge-setup.log` |
+
+## Other environments
+
+Create a second stack from the same file, with these changes:
+
+- Name it `ecocharge-uat` and set **Environment** to `uat`. It then runs the
+  `uat` branch. `dev` and `test` work the same way.
+- Name the two Parameter Store values `/ecocharge-uat/db-password` and
+  `/ecocharge-uat/env`.
+- Fill in `/ecocharge-uat/env` from `environments/uat/backend.env.example`, with
+  a new `JWT_SECRET`. Leave out `DATABASE_URL`, and skip `ecocharge-copy-data`:
+  prod's customers must not end up in a test database.
+
+Each stack is billed separately.
 
 ## If creating the stack fails
 

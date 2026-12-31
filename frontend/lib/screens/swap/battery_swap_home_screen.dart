@@ -23,7 +23,6 @@ class _BatterySwapHomeScreenState extends State<BatterySwapHomeScreen> with Relo
   @override
   void onReconnect() => _loadLocationAndPoints();
 
-  GoogleMapController? _mapController;
   LatLng _center = const LatLng(23.2599, 77.4126); // Default: Bhopal
   bool _mapView = false;
 
@@ -81,7 +80,6 @@ class _BatterySwapHomeScreenState extends State<BatterySwapHomeScreen> with Relo
   Widget _buildMap(List<SwapPoint> points) {
     return GoogleMap(
       initialCameraPosition: CameraPosition(target: _center, zoom: 13),
-      onMapCreated: (c) => _mapController = c,
       myLocationEnabled: true,
       myLocationButtonEnabled: true,
       markers: points

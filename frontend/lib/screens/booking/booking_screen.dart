@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../models/station.dart';
 import '../../services/api_service.dart';
